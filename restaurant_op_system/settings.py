@@ -1,28 +1,46 @@
-import os
-from django.core.management.utils import get_random_secret_key
-
 from pathlib import Path
+
+import environ
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+# Environment variables are read from the process environment first and
+# from an optional .env file in the project root (see .env.example).
+env = environ.Env()
+environ.Env.read_env(BASE_DIR / '.env')
 
 
-PR_APPS = [
-'project_apps.menu',
-'project_apps.reservations',
-'project_apps.orders',
+def env_list(name, default):
+    # django-environ keeps spaces after commas, so "a.com, b.com" would yield
+    # " b.com" and Django would reject that host.
+    return [item.strip() for item in env.list(name, default=default) if item.strip()]
+
+
+# Core settings
+# https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+
+DEBUG = env.bool('DEBUG', default=True)
+
+SECRET_KEY = env('SECRET_KEY', default=None)
+
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured('SECRET_KEY must be set when DEBUG is False.')
+    # Local development only: a temporary key so the project runs out of the box.
+    SECRET_KEY = get_random_secret_key()
+
+ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', default=['127.0.0.1', 'localhost'])
+
+CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS', default=[])
+
+
+PROJECT_APPS = [
+    'project_apps.menu',
+    'project_apps.reservations',
+    'project_apps.orders',
 ]
 
 INSTALLED_APPS = [
@@ -32,10 +50,11 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-] + PR_APPS
+] + PROJECT_APPS
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -49,8 +68,7 @@ ROOT_URLCONF = 'restaurant_op_system.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates']
-        ,
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -66,14 +84,19 @@ WSGI_APPLICATION = 'restaurant_op_system.wsgi.application'
 
 
 # Database
-# https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+# PostgreSQL is configured through DATABASE_URL, e.g.
+# postgres://USER:PASSWORD@HOST:5432/NAME
+# When DATABASE_URL is missing or empty the project falls back to a local
+# SQLite file (env.db() alone would turn an empty value into a config
+# without an ENGINE).
+
+DATABASE_URL = env('DATABASE_URL', default='') or f"sqlite:///{BASE_DIR / 'db.sqlite3'}"
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': env.db_url_config(DATABASE_URL),
 }
+DATABASES['default']['CONN_MAX_AGE'] = 60
+DATABASES['default']['CONN_HEALTH_CHECKS'] = True
 
 
 # Password validation
@@ -107,10 +130,30 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
+# Static files (served by WhiteNoise) and user-uploaded media
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        # Hashed, compressed file names in production; plain storage while
+        # developing so collectstatic is not required for runserver or tests.
+        'BACKEND': (
+            'django.contrib.staticfiles.storage.StaticFilesStorage'
+            if DEBUG
+            else 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+        ),
+    },
+}
 
 
 # Email
@@ -118,9 +161,57 @@ STATIC_URL = 'static/'
 
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        # Console output while developing, SMTP in production.
+        'BACKEND': env(
+            'EMAIL_BACKEND',
+            default=(
+                'django.core.mail.backends.console.EmailBackend'
+                if DEBUG
+                else 'django.core.mail.backends.smtp.EmailBackend'
+            ),
+        ),
     },
 }
 
 
-STATICFILES_DIRS = [BASE_DIR / 'static']
+# Security
+# https://docs.djangoproject.com/en/6.1/ref/settings/#security
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+
+if not DEBUG:
+    # In production HTTPS is terminated by a reverse proxy, which reports the
+    # original scheme in X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = env.bool('SECURE_SSL_REDIRECT', default=True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env.int('SECURE_HSTS_SECONDS', default=3600)
+
+
+# Logging
+# Django's default configuration prints to the console only when DEBUG is
+# True; this keeps production errors visible in the server logs.
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {
+            'format': '[{asctime}] {levelname} {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+}
