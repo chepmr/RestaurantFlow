@@ -38,6 +38,7 @@ CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS', default=[])
 
 
 PROJECT_APPS = [
+    'project_apps.accounts',
     'project_apps.menu',
     'project_apps.reservations',
     'project_apps.orders',
@@ -97,6 +98,15 @@ DATABASES = {
 }
 DATABASES['default']['CONN_MAX_AGE'] = 60
 DATABASES['default']['CONN_HEALTH_CHECKS'] = True
+
+
+# Authentication
+
+AUTH_USER_MODEL = 'accounts.AppUser'
+
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'home'
+LOGOUT_REDIRECT_URL = 'home'
 
 
 # Password validation
