@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block title %}My Profile | RestaurantFlow{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <h1 class="fw-bold mb-2">My Profile</h1>
+                    <p class="text-muted mb-0">Your account information</p>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-header bg-dark text-white p-4 rounded-top-4 d-flex align-items-center gap-3">
+                    {% if profile_user.avatar %}
+                        <img src="{{ profile_user.avatar.url }}" alt="Profile picture of {{ profile_user.username }}"
+                             class="profile-avatar rounded-circle">
+                    {% else %}
+                        <span class="profile-avatar profile-avatar-placeholder rounded-circle">
+                            {{ profile_user.display_name|first|upper }}
+                        </span>
+                    {% endif %}
+
+                    <div>
+                        <h4 class="mb-0 text-white">{{ profile_user.display_name }}</h4>
+                        <small class="text-white-50">@{{ profile_user.username }}</small>
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    <div class="row mb-4">
+                        <div class="col-sm-6 mb-3">
+                            <h6 class="text-muted">Email</h6>
+                            <p class="fs-5 fw-semibold">{{ profile_user.email }}</p>
+                        </div>
+
+                        <div class="col-sm-6 mb-3">
+                            <h6 class="text-muted">Phone Number</h6>
+                            <p class="fs-5 fw-semibold">{{ profile_user.phone_number|default:"Not provided" }}</p>
+                        </div>
+
+                        <div class="col-sm-6 mb-3">
+                            <h6 class="text-muted">Member Since</h6>
+                            <p class="fs-5 fw-semibold">{{ profile_user.date_joined|date:"d M Y" }}</p>
+                        </div>
+
+                        <div class="col-sm-6 mb-3">
+                            <h6 class="text-muted">Role</h6>
+                            {% for group in profile_user.groups.all %}
+                                <span class="badge bg-success fs-6">{{ group.name }}</span>
+                            {% empty %}
+                                <span class="badge bg-secondary fs-6">Customer</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <div class="d-flex flex-wrap gap-2 mt-4">
+                        <a href="{% url 'profile_edit' %}" class="btn btn-warning">
+                            Edit Profile
+                        </a>
+
+                        <a href="{% url 'profile_delete' %}" class="btn btn-outline-danger">
+                            Delete Account
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

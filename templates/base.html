@@ -163,11 +163,65 @@
 
                     <!-- Quick Order -->
                     <li class="nav-item ms-lg-2">
-                        <a class="btn btn-success"
+                        <a class="btn btn-success text-nowrap"
                            href="{% url 'order_create' %}">
                             Order Now
                         </a>
                     </li>
+
+                    <!-- Account -->
+                    {% if user.is_authenticated %}
+                        <li class="nav-item dropdown ms-lg-2">
+                            <a
+                                class="nav-link dropdown-toggle d-flex align-items-center gap-2 text-nowrap"
+                                href="#"
+                                role="button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                            >
+                                {% if user.avatar %}
+                                    <img src="{{ user.avatar.url }}" alt=""
+                                         class="nav-avatar rounded-circle">
+                                {% endif %}
+                                {{ user.display_name }}
+                            </a>
+
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'profile_detail' %}">
+                                        My Profile
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'profile_edit' %}">
+                                        Edit Profile
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form method="post" action="{% url 'logout' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item">
+                                            Log Out
+                                        </button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link text-nowrap" href="{% url 'login' %}">
+                                Log In
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="btn btn-outline-light text-nowrap" href="{% url 'register' %}">
+                                Register
+                            </a>
+                        </li>
+                    {% endif %}
 
                 </ul>
             </div>

@@ -631,3 +631,31 @@ footer a:hover {
         animation-duration: 0.01ms !important;
     }
 }
+
+
+/* ==============================
+   Accounts
+   ============================== */
+
+.profile-avatar {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border: 2px solid var(--accent);
+}
+
+.profile-avatar-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--accent);
+    color: var(--primary-dark);
+    font-size: 1.75rem;
+    font-weight: 700;
+}
+
+.nav-avatar {
+    width: 28px;
+    height: 28px;
+    object-fit: cover;
+}

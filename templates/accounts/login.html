@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}Log In | RestaurantFlow{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-5">
+
+            <div class="mb-4 text-center">
+                <h1 class="fw-bold">Log In</h1>
+                <p class="text-muted">
+                    Welcome back to RestaurantFlow.
+                </p>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-body p-4">
+                    <form method="post" novalidate>
+                        {% csrf_token %}
+
+                        {% include 'partials/form_fields.html' %}
+
+                        {% if next %}
+                            <input type="hidden" name="next" value="{{ next }}">
+                        {% endif %}
+
+                        <div class="d-grid mt-4">
+                            <button type="submit" class="btn btn-success fw-semibold">
+                                Log In
+                            </button>
+                        </div>
+                    </form>
+
+                    <hr>
+
+                    <p class="text-center mb-0">
+                        No account yet?
+                        <a href="{% url 'register' %}" class="text-decoration-none">
+                            Register
+                        </a>
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}
