@@ -9,12 +9,16 @@ GROUP_PERMISSIONS = {
             'add_table', 'change_table', 'delete_table', 'view_table',
             'add_reservation', 'change_reservation', 'delete_reservation', 'view_reservation',
         ],
-        'menu': ['add_dish', 'change_dish', 'delete_dish', 'view_dish'],
+        'menu': [
+            'add_dish', 'change_dish', 'delete_dish', 'view_dish',
+            'add_allergen', 'change_allergen', 'delete_allergen', 'view_allergen',
+        ],
         'orders': ['add_order', 'change_order', 'delete_order', 'view_order'],
+        'reviews': ['view_review', 'delete_review'],
     },
     'Waiters': {
         'reservations': ['view_table', 'view_reservation'],
-        'menu': ['view_dish'],
+        'menu': ['view_dish', 'view_allergen'],
         'orders': ['view_order', 'change_order'],
     },
 }

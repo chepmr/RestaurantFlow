@@ -1,5 +1,10 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.core.validators import MinValueValidator
+from django.utils import timezone
 from project_apps.reservations.validators import validate_phone_number
 
 
@@ -19,6 +24,18 @@ class Table(models.Model):
         return f"Table {self.number}"
 
 
+class ReservationQuerySet(models.QuerySet):
+    def active(self):
+        # A reservation lasts 2 hours, so it has not ended yet exactly when it
+        # started after (now - 2 hours). date and time hold local wall-clock values.
+        cutoff = timezone.localtime() - timedelta(hours=2)
+
+        return self.filter(
+            Q(date__gt=cutoff.date()) | Q(date=cutoff.date(), time__gt=cutoff.time()),
+            status='confirmed',
+        )
+
+
 class Reservation(models.Model):
     STATUS_CHOICES = [
         ('confirmed', 'Confirmed'),
@@ -26,6 +43,14 @@ class Reservation(models.Model):
         ('completed', 'Completed'),
     ]
 
+    # Optional: staff also book phone and walk-in guests who have no account.
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reservations',
+    )
     customer_name = models.CharField(max_length=100)
     phone_number = models.CharField(max_length=20, validators=[validate_phone_number])
     date = models.DateField()
@@ -34,6 +59,8 @@ class Reservation(models.Model):
     tables = models.ManyToManyField(Table, related_name='reservations')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='confirmed')
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = ReservationQuerySet.as_manager()
 
     def __str__(self):
         return f"{self.customer_name} - {self.date} {self.time}"

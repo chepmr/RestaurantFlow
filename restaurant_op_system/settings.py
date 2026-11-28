@@ -42,6 +42,7 @@ PROJECT_APPS = [
     'project_apps.menu',
     'project_apps.reservations',
     'project_apps.orders',
+    'project_apps.reviews',
 ]
 
 INSTALLED_APPS = [

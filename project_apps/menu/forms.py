@@ -14,6 +14,7 @@ class DishForm(forms.ModelForm):
             'description': 'Description',
             'price': 'Price',
             'is_available': 'Available',
+            'allergens': 'Allergens',
         }
 
         widgets = {
@@ -31,6 +32,7 @@ class DishForm(forms.ModelForm):
                 'step': '0.01',
             }),
             'is_available': forms.CheckboxInput(),
+            'allergens': forms.CheckboxSelectMultiple(),
         }
 
         help_texts = {
@@ -39,6 +41,7 @@ class DishForm(forms.ModelForm):
             'description': 'Description of the dish.',
             'price': 'Enter a price.',
             'is_available': 'Check if the dish is available for ordering.',
+            'allergens': 'Select every allergen the dish contains.',
         }
 
         error_messages = {

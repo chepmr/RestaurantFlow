@@ -57,17 +57,9 @@ class TableForm(forms.ModelForm):
         if new_capacity >= self.instance.capacity:
             return new_capacity
 
-        now = timezone.localtime()
-        earliest_date = (now - timedelta(hours=2)).date()
-
-        reservations = self.instance.reservations.filter(status='confirmed',date__gte=earliest_date).prefetch_related('tables')
+        reservations = self.instance.reservations.active().prefetch_related('tables')
 
         for reservation in reservations:
-            start = timezone.make_aware(datetime.combine(reservation.date, reservation.time),timezone.get_current_timezone())
-
-            if start + timedelta(hours=2) <= now:
-                continue
-
             total_capacity = sum(new_capacity if table.pk == self.instance.pk else table.capacity for table in reservation.tables.all())
 
             if total_capacity < reservation.guests_count:

@@ -3,10 +3,8 @@ from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from project_apps.reservations.forms import TableForm, ReservationForm, ReservationUpdateForm
 from project_apps.reservations.models import Table, Reservation
-from datetime import datetime, timedelta
 from django.contrib import messages
 from django.shortcuts import redirect
-from django.utils import timezone
 
 
 class TableListView(ListView):
@@ -39,21 +37,7 @@ class TableUpdateView(UpdateView):
     def form_valid(self, form):
         old_in_service = Table.objects.get(pk=self.object.pk).in_service
         going_out_of_service = (old_in_service and not form.cleaned_data['in_service'])
-
-        has_reservations = False
-
-        if going_out_of_service:
-            now = timezone.localtime()
-            earliest_date = (now - timedelta(hours=2)).date()
-
-            reservations = self.object.reservations.filter(status='confirmed',date__gte=earliest_date)
-
-            for reservation in reservations:
-                start = timezone.make_aware(datetime.combine(reservation.date, reservation.time),timezone.get_current_timezone())
-
-                if start + timedelta(hours=2) > now:
-                    has_reservations = True
-                    break
+        has_reservations = going_out_of_service and self.object.reservations.active().exists()
 
         response = super().form_valid(form)
 
@@ -71,21 +55,7 @@ class TableDeleteView(DeleteView):
     context_object_name = 'table'
 
     def has_active_reservations(self):
-        now = timezone.localtime()
-        earliest_date = (now - timedelta(hours=2)).date()
-
-        reservations = self.object.reservations.filter(
-            status='confirmed',
-            date__gte=earliest_date
-        )
-
-        for reservation in reservations:
-            start = timezone.make_aware(datetime.combine(reservation.date, reservation.time),timezone.get_current_timezone())
-
-            if start + timedelta(hours=2) > now:
-                return True
-
-        return False
+        return self.object.reservations.active().exists()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
