@@ -1,6 +1,6 @@
 from django import forms
 
-from project_apps.orders.models import Order
+from project_apps.orders.models import Order, OrderItem
 from project_apps.menu.models import Dish
 from project_apps.reservations.models import Table
 from django.db.models import Q
@@ -10,11 +10,10 @@ class OrderForm(forms.ModelForm):
 
     class Meta:
         model = Order
-        fields = ['table', 'dishes', 'notes']
+        fields = ['table', 'notes']
 
         labels = {
             'table': 'Table',
-            'dishes': 'Dishes',
             'notes': 'Additional Notes',
         }
 
@@ -22,7 +21,6 @@ class OrderForm(forms.ModelForm):
             'table': forms.Select(attrs={
                 'class': 'form-select',
             }),
-            'dishes': forms.CheckboxSelectMultiple(),
             'notes': forms.Textarea(attrs={
                 'class': 'form-control',
                 'placeholder': 'Any instructions for your order.?',
@@ -32,7 +30,6 @@ class OrderForm(forms.ModelForm):
 
         help_texts = {
             'table': 'Select the table for your order.',
-            'dishes': 'Select at least one dish.',
             'notes': 'Optional instructions for your order.',
         }
 
@@ -41,23 +38,17 @@ class OrderForm(forms.ModelForm):
                 'required': 'Please select a table.',
                 'invalid_choice': 'Please select a valid table.',
             },
-            'dishes': {
-                'required': 'Please select at least one dish.',
-                'invalid_choice': 'Please select valid dishes.',
-            },
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.fields['table'].queryset = Table.objects.filter(in_service=True ).order_by('number')
-        self.fields['dishes'].queryset = Dish.objects.filter(is_available=True).order_by('category', 'name')
-        self.fields['dishes'].label_from_instance = ( lambda dish: f'{dish.name} - {dish.price:.2f} €')
 
 
 class OrderUpdateForm(OrderForm):
     class Meta(OrderForm.Meta):
-        fields = ['table', 'dishes', 'status', 'notes']
+        fields = ['table', 'status', 'notes']
 
         labels = {
             **OrderForm.Meta.labels,
@@ -88,7 +79,93 @@ class OrderUpdateForm(OrderForm):
 
         if self.instance.pk:
             self.fields['table'].queryset = Table.objects.filter(pk=self.instance.table_id)
-            selected_dishes = self.instance.dishes.values_list('pk', flat=True)
-            self.fields['dishes'].queryset = Dish.objects.filter(Q(is_available=True) | Q(pk__in=selected_dishes)).distinct().order_by('category', 'name')
 
         self.fields['table'].disabled = True
+
+
+class DishSelect(forms.Select):
+    # Each option carries the dish price for the live total in the order form.
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+
+        if value:
+            option['attrs']['data-price'] = value.instance.price
+
+        return option
+
+
+class OrderItemForm(forms.ModelForm):
+    class Meta:
+        model = OrderItem
+        fields = ['dish', 'quantity']
+
+        labels = {
+            'dish': 'Dish',
+            'quantity': 'Quantity',
+        }
+
+        widgets = {
+            'dish': DishSelect(attrs={
+                'class': 'form-select',
+            }),
+            'quantity': forms.NumberInput(attrs={
+                'class': 'form-control',
+            }),
+        }
+
+        error_messages = {
+            'dish': {
+                'required': 'Please select a dish.',
+                'invalid_choice': 'Please select a valid dish.',
+            },
+            'quantity': {
+                'required': 'Please enter a quantity.',
+                'invalid': 'Enter a valid quantity.',
+                'min_value': 'Quantity must be at least 1.',
+            },
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        available = Q(is_available=True)
+
+        if self.instance.pk:
+            available |= Q(pk=self.instance.dish_id)
+
+        self.fields['dish'].queryset = Dish.objects.filter(available).order_by('category', 'name')
+        self.fields['dish'].label_from_instance = lambda dish: f'{dish.name} - {dish.price:.2f} €'
+        # Set here because the form field overwrites a widget min with its own minimum of 0.
+        self.fields['quantity'].widget.attrs['min'] = 1
+
+    def save(self, commit=True):
+        item = super().save(commit=False)
+
+        if 'dish' in self.changed_data:
+            item.unit_price = item.dish.price
+
+        if commit:
+            item.save()
+
+        return item
+
+
+class BaseOrderItemFormSet(forms.BaseInlineFormSet):
+    default_error_messages = {
+        'too_few_forms': 'Please add at least one dish.',
+    }
+
+    def get_unique_error_message(self, unique_check):
+        return 'Each dish can be added only once. Change its quantity instead.'
+
+
+OrderItemFormSet = forms.inlineformset_factory(
+    Order,
+    OrderItem,
+    form=OrderItemForm,
+    formset=BaseOrderItemFormSet,
+    extra=2,
+    min_num=1,
+    validate_min=True,
+    can_delete=True,
+)

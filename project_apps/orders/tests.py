@@ -1,3 +1,221 @@
-from django.test import TestCase
+from decimal import Decimal
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.db.models import ProtectedError
+from django.test import TestCase
+from django.urls import reverse
+
+from project_apps.menu.models import Dish
+from project_apps.orders.models import Order, OrderItem
+from project_apps.reservations.models import Table
+
+UserModel = get_user_model()
+
+
+def order_data(table, rows, prefix='items', initial_forms=0, **fields):
+    data = {
+        'table': table.pk,
+        'notes': '',
+        f'{prefix}-TOTAL_FORMS': len(rows),
+        f'{prefix}-INITIAL_FORMS': initial_forms,
+        f'{prefix}-MIN_NUM_FORMS': 1,
+        f'{prefix}-MAX_NUM_FORMS': 1000,
+        **fields,
+    }
+
+    for index, row in enumerate(rows):
+        for name, value in row.items():
+            data[f'{prefix}-{index}-{name}'] = value
+
+    return data
+
+
+class OrderTestCase(TestCase):
+    def setUp(self):
+        self.table = Table.objects.create(number=1, capacity=4, location='indoor')
+        self.salad = Dish.objects.create(name='Shopska Salad', category='starter', price=Decimal('7.50'))
+        self.soup = Dish.objects.create(name='Tarator', category='starter', price=Decimal('3.80'))
+
+    def make_order(self, *items):
+        order = Order.objects.create(table=self.table)
+
+        for dish, quantity in items:
+            OrderItem.objects.create(order=order, dish=dish, quantity=quantity, unit_price=dish.price)
+
+        return order
+
+
+class OrderCreateViewTests(OrderTestCase):
+    def test_create_saves_items_with_current_prices(self):
+        response = self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 2},
+            {'dish': self.soup.pk, 'quantity': 1},
+            {'dish': '', 'quantity': 1},
+        ]))
+
+        self.assertRedirects(response, reverse('orders_list'))
+        order = Order.objects.get()
+        self.assertEqual(
+            sorted(order.items.values_list('dish__name', 'quantity', 'unit_price')),
+            [('Shopska Salad', 2, Decimal('7.50')), ('Tarator', 1, Decimal('3.80'))],
+        )
+        self.assertEqual(order.total_price, Decimal('18.80'))
+
+    def test_create_without_dishes_is_rejected(self):
+        response = self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': '', 'quantity': 1},
+        ]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['item_formset'].non_form_errors(), ['Please add at least one dish.'])
+        self.assertFalse(Order.objects.exists())
+
+    def test_same_dish_twice_is_rejected(self):
+        response = self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 1},
+            {'dish': self.salad.pk, 'quantity': 2},
+        ]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context['item_formset'].non_form_errors(),
+            ['Each dish can be added only once. Change its quantity instead.'],
+        )
+        self.assertFalse(Order.objects.exists())
+
+    def test_zero_quantity_is_rejected(self):
+        response = self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 0},
+        ]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Order.objects.exists())
+
+    def test_unavailable_dish_cannot_be_added(self):
+        self.salad.is_available = False
+        self.salad.save()
+
+        response = self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 1},
+        ]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Order.objects.exists())
+
+
+class OrderUpdateViewTests(OrderTestCase):
+    def update_data(self, order, rows):
+        return order_data(self.table, rows, initial_forms=order.items.count(), status=order.status)
+
+    def test_menu_price_change_does_not_alter_existing_order(self):
+        order = self.make_order((self.salad, 2))
+
+        self.salad.price = Decimal('9.00')
+        self.salad.save()
+
+        self.assertEqual(order.total_price, Decimal('15.00'))
+
+    def test_changing_quantity_keeps_the_original_price(self):
+        order = self.make_order((self.salad, 1))
+        item = order.items.get()
+        self.salad.price = Decimal('9.00')
+        self.salad.save()
+
+        response = self.client.post(reverse('order_update', args=[order.pk]), self.update_data(order, [
+            {'id': item.pk, 'dish': self.salad.pk, 'quantity': 3},
+        ]))
+
+        self.assertRedirects(response, reverse('orders_list'))
+        item.refresh_from_db()
+        self.assertEqual((item.quantity, item.unit_price), (3, Decimal('7.50')))
+
+    def test_changing_the_dish_takes_its_current_price(self):
+        order = self.make_order((self.salad, 1))
+        item = order.items.get()
+
+        self.client.post(reverse('order_update', args=[order.pk]), self.update_data(order, [
+            {'id': item.pk, 'dish': self.soup.pk, 'quantity': 1},
+        ]))
+
+        item.refresh_from_db()
+        self.assertEqual((item.dish, item.unit_price), (self.soup, Decimal('3.80')))
+
+    def test_unavailable_dish_already_in_order_can_stay(self):
+        order = self.make_order((self.salad, 1))
+        item = order.items.get()
+        self.salad.is_available = False
+        self.salad.save()
+
+        response = self.client.post(reverse('order_update', args=[order.pk]), self.update_data(order, [
+            {'id': item.pk, 'dish': self.salad.pk, 'quantity': 2},
+        ]))
+
+        self.assertRedirects(response, reverse('orders_list'))
+        item.refresh_from_db()
+        self.assertEqual(item.quantity, 2)
+
+    def test_removing_a_row_deletes_the_item(self):
+        order = self.make_order((self.salad, 1), (self.soup, 1))
+        salad_item, soup_item = order.items.order_by('dish__name')
+
+        self.client.post(reverse('order_update', args=[order.pk]), self.update_data(order, [
+            {'id': salad_item.pk, 'dish': self.salad.pk, 'quantity': 1},
+            {'id': soup_item.pk, 'dish': self.soup.pk, 'quantity': 1, 'DELETE': 'on'},
+        ]))
+
+        self.assertQuerySetEqual(order.items.all(), [salad_item])
+
+    def test_removing_every_row_is_rejected(self):
+        order = self.make_order((self.salad, 1))
+        item = order.items.get()
+
+        response = self.client.post(reverse('order_update', args=[order.pk]), self.update_data(order, [
+            {'id': item.pk, 'dish': self.salad.pk, 'quantity': 1, 'DELETE': 'on'},
+        ]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(OrderItem.objects.filter(pk=item.pk).exists())
+
+
+class OrderPagesTests(OrderTestCase):
+    def test_detail_and_list_show_line_totals_and_order_total(self):
+        order = self.make_order((self.salad, 2), (self.soup, 1))
+
+        detail = self.client.get(reverse('order_detail', args=[order.pk]))
+        orders_list = self.client.get(reverse('orders_list'))
+
+        self.assertContains(detail, '15.00 €')
+        self.assertContains(detail, '18.80 €')
+        self.assertContains(orders_list, '18.80 €')
+
+
+class DishProtectionTests(OrderTestCase):
+    def test_dish_in_an_order_cannot_be_deleted(self):
+        self.make_order((self.salad, 1))
+
+        with self.assertRaises(ProtectedError):
+            self.salad.delete()
+
+        self.assertTrue(Dish.objects.filter(pk=self.salad.pk).exists())
+
+
+class OrderAdminTests(OrderTestCase):
+    def test_admin_rejects_order_without_dishes(self):
+        admin = UserModel.objects.create_superuser('boss', 'boss@example.com', 'Tasty-Table-2026')
+        self.client.force_login(admin)
+
+        response = self.client.post(reverse('admin:orders_order_add'), order_data(self.table, []))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Order.objects.exists())
+
+    def test_admin_saves_items_with_current_prices(self):
+        admin = UserModel.objects.create_superuser('boss', 'boss@example.com', 'Tasty-Table-2026')
+        self.client.force_login(admin)
+
+        response = self.client.post(reverse('admin:orders_order_add'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 2},
+        ]))
+
+        self.assertRedirects(response, reverse('admin:orders_order_changelist'))
+        self.assertEqual(Order.objects.get().total_price, Decimal('15.00'))

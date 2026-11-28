@@ -35,9 +35,9 @@
             <h6>Ordered Dishes</h6>
 
             <ul class="list-group mb-4">
-                {% for dish in order.dishes.all %}
+                {% for item in order.items.all %}
                     <li class="list-group-item">
-                        {{ dish.name }}
+                        {{ item.quantity }} × {{ item.dish.name }}
                     </li>
                 {% empty %}
                     <li class="list-group-item text-muted">

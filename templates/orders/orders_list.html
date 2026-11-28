@@ -1,6 +1,5 @@
 
 {% extends 'base.html' %}
-{% load order_extras %}
 
 {% block content %}
 <div class="container py-5">
@@ -36,12 +35,12 @@
                             </td>
 
                             <td>
-                                {{ order.dishes.count }}
+                                {{ order.items.all|length }}
                             </td>
 
                             <td>
                                 <strong class="text-success">
-                                    {{ order|order_total|floatformat:2 }} €
+                                    {{ order.total_price|floatformat:2 }} €
                                 </strong>
                             </td>
 

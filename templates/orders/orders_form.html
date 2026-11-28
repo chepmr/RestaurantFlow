@@ -1,6 +1,5 @@
 
 {% extends 'base.html' %}
-{% load l10n %}
 
 {% block content %}
 <div class="container py-5">
@@ -33,24 +32,7 @@
                             {{ field.label }}
                         </label>
 
-                        {% if field.name == 'dishes' %}
-                            <div class="border rounded p-3">
-                                {{ field }}
-                            </div>
-
-                            <div class="bg-light border rounded p-3 mt-3">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <h5 class="mb-0">Total Price:</h5>
-                                    <h4 class="mb-0 text-success"
-                                        id="total-price">
-                                        0.00 €
-                                    </h4>
-                                </div>
-                            </div>
-
-                        {% else %}
-                            {{ field }}
-                        {% endif %}
+                        {{ field }}
 
                         {% if field.help_text %}
                             <div class="form-text">
@@ -66,13 +48,66 @@
                     </div>
                 {% endfor %}
 
-                <div id="dish-prices" hidden>
-                    {% for dish in form.fields.dishes.queryset %}
-                        <span
-                            data-dish-id="{{ dish.pk }}"
-                            data-price="{{ dish.price|unlocalize }}">
-                        </span>
+                <h5 class="fw-semibold">Dishes</h5>
+
+                {{ item_formset.management_form }}
+
+                {% for error in item_formset.non_form_errors %}
+                    <div class="alert alert-danger py-2">{{ error }}</div>
+                {% endfor %}
+
+                <div class="border rounded p-3">
+                    <div class="row g-2 small text-muted mb-1">
+                        <div class="col-7">Dish</div>
+                        <div class="col-3">Quantity</div>
+                        <div class="col-2">Remove</div>
+                    </div>
+
+                    {% for item_form in item_formset %}
+                        <div class="row g-2 align-items-start mb-2" data-item-row>
+                            {% for hidden in item_form.hidden_fields %}
+                                {{ hidden }}
+                            {% endfor %}
+
+                            <div class="col-7">
+                                {{ item_form.dish }}
+                                {% for error in item_form.dish.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-3">
+                                {{ item_form.quantity }}
+                                {% for error in item_form.quantity.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+
+                            <div class="col-2 pt-2">
+                                {% if item_form.instance.pk %}
+                                    {{ item_form.DELETE }}
+                                {% endif %}
+                            </div>
+
+                            {% for error in item_form.non_field_errors %}
+                                <div class="col-12 text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
                     {% endfor %}
+
+                    <div class="form-text">
+                        Choose a dish and quantity on each row. Empty rows are ignored.
+                    </div>
+                </div>
+
+                <div class="bg-light border rounded p-3 mt-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0">Total Price:</h5>
+                        <h4 class="mb-0 text-success"
+                            id="total-price">
+                            0.00 €
+                        </h4>
+                    </div>
                 </div>
 
                 <div class="d-flex gap-2 mt-4">
@@ -97,28 +132,21 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const totalPriceElement = document.getElementById('total-price');
-        const dishCheckboxes = document.querySelectorAll(
-            'input[name="dishes"]'
-        );
-
-        const dishPrices = {};
-
-        document.querySelectorAll('#dish-prices [data-dish-id]').forEach(
-            function (dish) {
-                dishPrices[dish.dataset.dishId] = Number(
-                    dish.dataset.price
-                );
-            }
-        );
+        const itemRows = document.querySelectorAll('[data-item-row]');
 
         function updateTotalPrice() {
             let totalCents = 0;
 
-            dishCheckboxes.forEach(function (checkbox) {
-                if (checkbox.checked) {
-                    const price = dishPrices[checkbox.value] || 0;
-                    totalCents += Math.round(price * 100);
+            itemRows.forEach(function (row) {
+                const option = row.querySelector('select').selectedOptions[0];
+                const quantity = parseInt(row.querySelector('input[type="number"]').value, 10) || 0;
+                const removeCheckbox = row.querySelector('input[type="checkbox"]');
+
+                if (!option || !option.dataset.price || (removeCheckbox && removeCheckbox.checked)) {
+                    return;
                 }
+
+                totalCents += Math.round(Number(option.dataset.price) * 100) * quantity;
             });
 
             totalPriceElement.textContent = (
@@ -126,8 +154,9 @@
             ).toFixed(2) + ' €';
         }
 
-        dishCheckboxes.forEach(function (checkbox) {
-            checkbox.addEventListener('change', updateTotalPrice);
+        itemRows.forEach(function (row) {
+            row.addEventListener('input', updateTotalPrice);
+            row.addEventListener('change', updateTotalPrice);
         });
 
         updateTotalPrice();

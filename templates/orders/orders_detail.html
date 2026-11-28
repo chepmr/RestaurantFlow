@@ -47,14 +47,17 @@
             <h5>Ordered Dishes</h5>
 
             <ul class="list-group mb-3">
-                {% for dish in order.dishes.all %}
+                {% for item in order.items.all %}
                     <li class="list-group-item d-flex justify-content-between">
                         <span>
-                            {{ dish.name }}
-                            ({{ dish.get_category_display }})
+                            {{ item.quantity }} × {{ item.dish.name }}
+                            ({{ item.dish.get_category_display }})
+                            <span class="text-muted small">
+                                at {{ item.unit_price|floatformat:2 }} €
+                            </span>
                         </span>
                         <strong>
-                            {{ dish.price|floatformat:2 }} €
+                            {{ item.line_total|floatformat:2 }} €
                         </strong>
                     </li>
                 {% empty %}
@@ -68,7 +71,7 @@
                         bg-light border rounded p-3 mb-4">
                 <h5 class="mb-0">Total Price:</h5>
                 <h4 class="mb-0 text-success">
-                    {{ total_price|floatformat:2 }} €
+                    {{ order.total_price|floatformat:2 }} €
                 </h4>
             </div>
 
