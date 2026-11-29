@@ -306,3 +306,73 @@ class OrderAdminTests(OrderTestCase):
 
         self.assertRedirects(response, reverse('admin:orders_order_changelist'))
         self.assertEqual(Order.objects.get().total_price, Decimal('15.00'))
+
+
+class KitchenBoardTests(OrderTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(make_user('waiter', 'Waiters'))
+
+    def advance(self, order, shown_status):
+        return self.client.post(reverse('order_advance', args=[order.pk]), {'status': shown_status})
+
+    def test_next_status_follows_the_kitchen_flow(self):
+        order = Order(status=Order.Status.PENDING)
+        flow = []
+
+        while order.status:
+            flow.append(order.status)
+            order.status = order.next_status
+
+        self.assertEqual(flow, ['pending', 'preparing', 'ready', 'served'])
+
+    def test_board_shows_unfinished_orders_only(self):
+        pending = self.make_order((self.salad, 1))
+        ready = self.make_order((self.soup, 1), status=Order.Status.READY)
+        served = self.make_order((self.salad, 2), status=Order.Status.SERVED)
+
+        response = self.client.get(reverse('kitchen_board'))
+
+        columns = {status.value: orders for status, orders in response.context['columns']}
+        self.assertEqual(columns, {'pending': [pending], 'preparing': [], 'ready': [ready]})
+        self.assertNotContains(response, f'Order #{served.pk}')
+
+    def test_customer_cannot_open_the_board(self):
+        self.client.force_login(make_user('ivan'))
+
+        response = self.client.get(reverse('kitchen_board'))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_advance_moves_order_to_the_next_status(self):
+        order = self.make_order((self.salad, 1))
+
+        response = self.advance(order, 'pending')
+
+        self.assertRedirects(response, reverse('kitchen_board'))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+
+    def test_second_click_from_a_stale_board_does_not_skip_a_status(self):
+        order = self.make_order((self.salad, 1))
+
+        self.advance(order, 'pending')
+        self.advance(order, 'pending')
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
+
+    def test_served_order_cannot_advance(self):
+        order = self.make_order((self.salad, 1), status=Order.Status.SERVED)
+
+        self.advance(order, 'served')
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.SERVED)
+
+    def test_advance_accepts_only_post(self):
+        order = self.make_order((self.salad, 1))
+
+        response = self.client.get(reverse('order_advance', args=[order.pk]))
+
+        self.assertEqual(response.status_code, 405)

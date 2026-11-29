@@ -6,6 +6,7 @@ from django.db import models
 
 
 class Order(models.Model):
+    # Declared in the order the kitchen moves an order through them.
     class Status(models.TextChoices):
         PENDING = 'pending', 'Pending'
         PREPARING = 'preparing', 'Preparing'
@@ -35,6 +36,14 @@ class Order(models.Model):
     @property
     def total_price(self):
         return sum((item.line_total for item in self.items.all()), Decimal('0.00'))
+
+    @property
+    def next_status(self):
+        """The status after the current one, or None once the order is served."""
+        statuses = list(self.Status)
+        position = statuses.index(self.status)
+
+        return statuses[position + 1] if position + 1 < len(statuses) else None
 
 
 class OrderItem(models.Model):

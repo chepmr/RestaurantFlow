@@ -2,12 +2,12 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.db import transaction
 from django.http import HttpResponseRedirect
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from project_apps.accounts.mixins import OwnerOrPermissionMixin
 from project_apps.orders.forms import OrderItemFormSet, OrderUpdateForm, OrderForm
 from project_apps.orders.models import Order
-from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
+from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView, View
 
 
 class OrderListView(OwnerOrPermissionMixin, ListView):
@@ -105,3 +105,49 @@ class OrderDeleteView(OwnerOrPermissionMixin, DeleteView):
             return redirect('order_detail', pk=self.object.pk)
 
         return super().form_valid(form)
+
+
+class KitchenBoardView(PermissionRequiredMixin, ListView):
+    permission_required = 'orders.change_order'
+    queryset = (
+        Order.objects.exclude(status=Order.Status.SERVED)
+        .select_related('table')
+        .prefetch_related('items__dish')
+    )
+    template_name = 'orders/kitchen_board.html'
+    context_object_name = 'orders'
+    ordering = ['created_at']
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context['columns'] = [
+            (status, [order for order in context['orders'] if order.status == status])
+            for status in Order.Status
+            if status != Order.Status.SERVED
+        ]
+
+        return context
+
+
+class OrderAdvanceStatusView(PermissionRequiredMixin, View):
+    permission_required = 'orders.change_order'
+    http_method_names = ['post']
+
+    def post(self, request, pk):
+        order = get_object_or_404(Order, pk=pk)
+        next_status = order.next_status
+
+        # Updates only while the order still has the status the board showed, so a
+        # second click on a stale board cannot move the order on by an extra step.
+        updated = next_status is not None and Order.objects.filter(
+            pk=order.pk,
+            status=request.POST.get('status'),
+        ).update(status=next_status)
+
+        if updated:
+            messages.success(request, f'Order #{order.pk} is now {next_status.label}.')
+        else:
+            messages.warning(request, f'Order #{order.pk} was already updated. The board shows its current status.')
+
+        return redirect('kitchen_board')

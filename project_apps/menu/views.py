@@ -1,5 +1,6 @@
 
 from django.contrib.auth.mixins import PermissionRequiredMixin
+from django.db.models import Avg, Count
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from project_apps.menu.forms import DishForm
@@ -29,6 +30,18 @@ class DishDetailView(DetailView):
     model = Dish
     template_name = 'menu/dish_detail.html'
     context_object_name = 'dish'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        reviews = self.object.reviews.select_related('author')
+        user = self.request.user
+
+        context['reviews'] = reviews
+        context['review_summary'] = reviews.aggregate(average=Avg('rating'), count=Count('pk'))
+        context['user_review'] = reviews.filter(author=user).first() if user.is_authenticated else None
+
+        return context
 
 
 class DishCreateView(PermissionRequiredMixin, CreateView):

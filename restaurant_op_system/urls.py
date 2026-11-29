@@ -12,6 +12,7 @@ urlpatterns = [
     path('reservations/', include('project_apps.reservations.urls')),
     path('menu/', include('project_apps.menu.urls')),
     path('orders/', include('project_apps.orders.urls')),
+    path('reviews/', include('project_apps.reviews.urls')),
 ]
 
 if settings.DEBUG:

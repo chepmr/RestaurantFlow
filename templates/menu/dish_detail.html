@@ -92,6 +92,76 @@
                 </div>
             </div>
 
+            <!-- Reviews -->
+            <div class="card shadow-sm border-0 mt-4">
+                <div class="card-body p-4 p-md-5">
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                        <div>
+                            <h2 class="h4 fw-bold mb-1">Reviews</h2>
+
+                            {% if review_summary.count %}
+                                <p class="text-muted mb-0">
+                                    <strong class="text-dark">{{ review_summary.average|floatformat:1 }} / 5</strong>
+                                    from {{ review_summary.count }} review{{ review_summary.count|pluralize }}
+                                </p>
+                            {% else %}
+                                <p class="text-muted mb-0">No reviews yet.</p>
+                            {% endif %}
+                        </div>
+
+                        {% if user_review %}
+                            <a href="{% url 'review_update' user_review.pk %}"
+                               class="btn btn-outline-warning">
+                                Edit Your Review
+                            </a>
+                        {% else %}
+                            <a href="{% url 'review_create' dish.pk %}"
+                               class="btn btn-warning">
+                                Write a Review
+                            </a>
+                        {% endif %}
+                    </div>
+
+                    {% for review in reviews %}
+                        <div class="border-top py-3">
+                            <div class="d-flex justify-content-between align-items-start gap-3">
+                                <div>
+                                    <span class="badge bg-success me-2">{{ review.rating }} / 5</span>
+                                    <strong>{{ review.author.display_name }}</strong>
+                                    <span class="text-muted small ms-2">
+                                        {{ review.created_at|date:"d M Y" }}
+                                    </span>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    {% if review.author_id == user.pk %}
+                                        <a href="{% url 'review_update' review.pk %}"
+                                           class="btn btn-sm btn-outline-warning">
+                                            Edit
+                                        </a>
+                                    {% endif %}
+
+                                    {% if review.author_id == user.pk or perms.reviews.delete_review %}
+                                        <a href="{% url 'review_delete' review.pk %}"
+                                           class="btn btn-sm btn-outline-danger">
+                                            Delete
+                                        </a>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {% if review.comment %}
+                                <div class="mt-2 mb-0">
+                                    {{ review.comment|linebreaks }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+
+                </div>
+            </div>
+
         </div>
     </div>
 
