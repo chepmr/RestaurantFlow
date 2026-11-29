@@ -10,9 +10,11 @@
         <p class="text-muted mb-0">Manage all restaurant tables.</p>
     </div>
 
-    <a href="{% url 'table_create' %}" class="btn btn-warning fw-semibold">
-        + Add Table
-    </a>
+    {% if perms.reservations.add_table %}
+        <a href="{% url 'table_create' %}" class="btn btn-warning fw-semibold">
+            + Add Table
+        </a>
+    {% endif %}
 </div>
 
 <div class="card border-0 shadow-sm rounded-4">
@@ -60,15 +62,19 @@
                                         Details
                                     </a>
 
-                                    <a href="{% url 'table_update' table.pk %}"
-                                       class="btn btn-sm btn-outline-warning">
-                                        Edit
-                                    </a>
+                                    {% if perms.reservations.change_table %}
+                                        <a href="{% url 'table_update' table.pk %}"
+                                           class="btn btn-sm btn-outline-warning">
+                                            Edit
+                                        </a>
+                                    {% endif %}
 
-                                    <a href="{% url 'table_delete' table.pk %}"
-                                       class="btn btn-sm btn-outline-danger">
-                                        Delete
-                                    </a>
+                                    {% if perms.reservations.delete_table %}
+                                        <a href="{% url 'table_delete' table.pk %}"
+                                           class="btn btn-sm btn-outline-danger">
+                                            Delete
+                                        </a>
+                                    {% endif %}
                                 </td>
                             </tr>
                         {% endfor %}
@@ -84,9 +90,11 @@
                     There are no tables added to the restaurant yet.
                 </p>
 
-                <a href="{% url 'table_create' %}" class="btn btn-warning">
-                    Add Your First Table
-                </a>
+                {% if perms.reservations.add_table %}
+                    <a href="{% url 'table_create' %}" class="btn btn-warning">
+                        Add Your First Table
+                    </a>
+                {% endif %}
             </div>
         {% endif %}
 

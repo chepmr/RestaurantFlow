@@ -1,12 +1,17 @@
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.db import transaction
 from django.http import HttpResponseRedirect
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
+from project_apps.accounts.mixins import OwnerOrPermissionMixin
 from project_apps.orders.forms import OrderItemFormSet, OrderUpdateForm, OrderForm
 from project_apps.orders.models import Order
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 
 
-class OrderListView(ListView):
+class OrderListView(OwnerOrPermissionMixin, ListView):
+    all_objects_permission = 'orders.view_order'
     queryset = Order.objects.select_related('table').prefetch_related('items')
     template_name = 'orders/orders_list.html'
     context_object_name = 'orders'
@@ -14,7 +19,8 @@ class OrderListView(ListView):
     ordering = ['-created_at']
 
 
-class OrderDetailView(DetailView):
+class OrderDetailView(OwnerOrPermissionMixin, DetailView):
+    all_objects_permission = 'orders.view_order'
     queryset = Order.objects.select_related('table').prefetch_related('items__dish')
     template_name = 'orders/orders_detail.html'
     context_object_name = 'order'
@@ -53,22 +59,49 @@ class OrderItemsMixin:
         return self.render_to_response(self.get_context_data(form=form, item_formset=item_formset))
 
 
-class OrderCreateView(OrderItemsMixin, CreateView):
+class OrderCreateView(LoginRequiredMixin, OrderItemsMixin, CreateView):
     model = Order
     form_class = OrderForm
     template_name = 'orders/orders_form.html'
     success_url = reverse_lazy('orders_list')
 
+    def form_valid(self, form):
+        # Staff take orders for walk-in guests, so those orders are not linked to their own account.
+        if not self.request.user.has_perm('orders.view_order'):
+            form.instance.customer = self.request.user
 
-class OrderUpdateView(OrderItemsMixin, UpdateView):
+        return super().form_valid(form)
+
+
+class OrderUpdateView(PermissionRequiredMixin, OrderItemsMixin, UpdateView):
+    permission_required = 'orders.change_order'
     model = Order
     form_class = OrderUpdateForm
     template_name = 'orders/orders_form.html'
     success_url = reverse_lazy('orders_list')
 
 
-class OrderDeleteView(DeleteView):
+class OrderDeleteView(OwnerOrPermissionMixin, DeleteView):
+    all_objects_permission = 'orders.delete_order'
     model = Order
     template_name = 'orders/order_confirm_delete.html'
     success_url = reverse_lazy('orders_list')
     context_object_name = 'order'
+
+    def can_delete(self):
+        # Customers may cancel their own order only before the kitchen starts on it.
+        return self.can_access_all() or self.object.status == Order.Status.PENDING
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+
+        context['can_delete'] = self.can_delete()
+
+        return context
+
+    def form_valid(self, form):
+        if not self.can_delete():
+            messages.error(self.request, 'The kitchen has already started on this order, so it can no longer be cancelled.')
+            return redirect('order_detail', pk=self.object.pk)
+
+        return super().form_valid(form)

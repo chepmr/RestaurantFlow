@@ -54,13 +54,17 @@
                 <hr>
 
                 <div class="d-flex flex-wrap gap-2 mt-4">
-                    <a href="{% url 'table_update' table.pk %}" class="btn btn-warning">
-                        Edit Table
-                    </a>
+                    {% if perms.reservations.change_table %}
+                        <a href="{% url 'table_update' table.pk %}" class="btn btn-warning">
+                            Edit Table
+                        </a>
+                    {% endif %}
 
-                    <a href="{% url 'table_delete' table.pk %}" class="btn btn-outline-danger">
-                        Delete Table
-                    </a>
+                    {% if perms.reservations.delete_table %}
+                        <a href="{% url 'table_delete' table.pk %}" class="btn btn-outline-danger">
+                            Delete Table
+                        </a>
+                    {% endif %}
 
                     <a href="{% url 'table_list' %}" class="btn btn-outline-dark">
                         All Tables

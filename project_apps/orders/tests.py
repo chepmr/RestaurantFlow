@@ -5,6 +5,7 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
+from project_apps.accounts.testing import make_user
 from project_apps.menu.models import Dish
 from project_apps.orders.models import Order, OrderItem
 from project_apps.reservations.models import Table
@@ -35,9 +36,11 @@ class OrderTestCase(TestCase):
         self.table = Table.objects.create(number=1, capacity=4, location='indoor')
         self.salad = Dish.objects.create(name='Shopska Salad', category='starter', price=Decimal('7.50'))
         self.soup = Dish.objects.create(name='Tarator', category='starter', price=Decimal('3.80'))
+        self.manager = make_user('manager', 'Managers')
+        self.client.force_login(self.manager)
 
-    def make_order(self, *items):
-        order = Order.objects.create(table=self.table)
+    def make_order(self, *items, **fields):
+        order = Order.objects.create(table=self.table, **fields)
 
         for dish, quantity in items:
             OrderItem.objects.create(order=order, dish=dish, quantity=quantity, unit_price=dish.price)
@@ -187,6 +190,90 @@ class OrderPagesTests(OrderTestCase):
         self.assertContains(detail, '15.00 €')
         self.assertContains(detail, '18.80 €')
         self.assertContains(orders_list, '18.80 €')
+
+
+class OrderAccessTests(OrderTestCase):
+    def setUp(self):
+        super().setUp()
+        self.customer = make_user('ivan')
+        self.client.force_login(self.customer)
+
+    def test_anonymous_user_is_sent_to_login(self):
+        self.client.logout()
+        url = reverse('order_create')
+
+        response = self.client.get(url)
+
+        self.assertRedirects(response, f"{reverse('login')}?next={url}")
+
+    def test_customer_order_is_linked_to_them(self):
+        self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 1},
+        ]))
+
+        self.assertEqual(Order.objects.get().customer, self.customer)
+
+    def test_staff_order_for_a_guest_has_no_customer(self):
+        self.client.force_login(self.manager)
+
+        self.client.post(reverse('order_create'), order_data(self.table, [
+            {'dish': self.salad.pk, 'quantity': 1},
+        ]))
+
+        self.assertIsNone(Order.objects.get().customer)
+
+    def test_customer_sees_only_their_own_orders(self):
+        own_order = self.make_order((self.salad, 1), customer=self.customer)
+        self.make_order((self.soup, 1))
+
+        response = self.client.get(reverse('orders_list'))
+
+        self.assertQuerySetEqual(response.context['orders'], [own_order])
+
+    def test_order_of_another_customer_is_not_found(self):
+        other_order = self.make_order((self.salad, 1), customer=make_user('maria'))
+
+        response = self.client.get(reverse('order_detail', args=[other_order.pk]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_customer_cannot_edit_their_order(self):
+        own_order = self.make_order((self.salad, 1), customer=self.customer)
+
+        response = self.client.get(reverse('order_update', args=[own_order.pk]))
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_customer_can_cancel_pending_order(self):
+        own_order = self.make_order((self.salad, 1), customer=self.customer)
+
+        response = self.client.post(reverse('order_delete', args=[own_order.pk]))
+
+        self.assertRedirects(response, reverse('orders_list'))
+        self.assertFalse(Order.objects.filter(pk=own_order.pk).exists())
+
+    def test_customer_cannot_cancel_order_the_kitchen_started(self):
+        own_order = self.make_order((self.salad, 1), customer=self.customer, status=Order.Status.PREPARING)
+
+        response = self.client.post(reverse('order_delete', args=[own_order.pk]))
+
+        self.assertRedirects(response, reverse('order_detail', args=[own_order.pk]))
+        self.assertTrue(Order.objects.filter(pk=own_order.pk).exists())
+
+    def test_waiter_can_change_status_but_cannot_delete(self):
+        self.client.force_login(make_user('waiter', 'Waiters'))
+        order = self.make_order((self.salad, 1))
+        item = order.items.get()
+
+        update = self.client.post(reverse('order_update', args=[order.pk]), order_data(self.table, [
+            {'id': item.pk, 'dish': self.salad.pk, 'quantity': 1},
+        ], initial_forms=1, status=Order.Status.PREPARING))
+        delete = self.client.post(reverse('order_delete', args=[order.pk]))
+
+        self.assertRedirects(update, reverse('orders_list'))
+        self.assertEqual(delete.status_code, 404)
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.PREPARING)
 
 
 class DishProtectionTests(OrderTestCase):

@@ -113,19 +113,23 @@
                 </p>
 
                 <div class="d-flex flex-wrap gap-2 mt-4">
-                    <a href="{% url 'reservation_update' reservation.pk %}"
-                       class="btn btn-warning">
-                        Edit Reservation
-                    </a>
+                    {% if perms.reservations.change_reservation or reservation.customer_id == user.pk %}
+                        <a href="{% url 'reservation_update' reservation.pk %}"
+                           class="btn btn-warning">
+                            Edit Reservation
+                        </a>
+                    {% endif %}
 
-                    <a href="{% url 'reservation_delete' reservation.pk %}"
-                       class="btn btn-outline-danger">
-                        Delete Reservation
-                    </a>
+                    {% if perms.reservations.delete_reservation or reservation.customer_id == user.pk %}
+                        <a href="{% url 'reservation_delete' reservation.pk %}"
+                           class="btn btn-outline-danger">
+                            Delete Reservation
+                        </a>
+                    {% endif %}
 
                     <a href="{% url 'reservation_list' %}"
                        class="btn btn-outline-dark">
-                        All Reservations
+                        {% if perms.reservations.view_reservation %}All Reservations{% else %}My Reservations{% endif %}
                     </a>
                 </div>
 

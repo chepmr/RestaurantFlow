@@ -1,6 +1,8 @@
 
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
+from project_apps.accounts.mixins import OwnerOrPermissionMixin
 from project_apps.reservations.forms import TableForm, ReservationForm, ReservationUpdateForm
 from project_apps.reservations.models import Table, Reservation
 from django.contrib import messages
@@ -19,7 +21,8 @@ class TableDetailView(DetailView):
     template_name = 'reservations/for_table/table_detail.html'
     context_object_name = 'table'
 
-class TableCreateView(CreateView):
+class TableCreateView(PermissionRequiredMixin, CreateView):
+    permission_required = 'reservations.add_table'
     model = Table
     form_class = TableForm
     template_name = 'reservations/for_table/table_form.html'
@@ -28,7 +31,8 @@ class TableCreateView(CreateView):
 
 
 
-class TableUpdateView(UpdateView):
+class TableUpdateView(PermissionRequiredMixin, UpdateView):
+    permission_required = 'reservations.change_table'
     model = Table
     form_class = TableForm
     template_name = 'reservations/for_table/table_form.html'
@@ -48,7 +52,8 @@ class TableUpdateView(UpdateView):
 
 
 
-class TableDeleteView(DeleteView):
+class TableDeleteView(PermissionRequiredMixin, DeleteView):
+    permission_required = 'reservations.delete_table'
     model = Table
     template_name = 'reservations/for_table/table_confirm_delete.html'
     success_url = reverse_lazy('table_list')
@@ -77,7 +82,8 @@ class TableDeleteView(DeleteView):
         return super().form_valid(form)
 
 
-class ReservationListView(ListView):
+class ReservationListView(OwnerOrPermissionMixin, ListView):
+    all_objects_permission = 'reservations.view_reservation'
     model = Reservation
     template_name = 'reservations/for_reservation/reservation_list.html'
     context_object_name = 'reservations'
@@ -85,27 +91,52 @@ class ReservationListView(ListView):
     ordering = ['date', 'time']
 
 
-class ReservationDetailView(DetailView):
+class ReservationDetailView(OwnerOrPermissionMixin, DetailView):
+    all_objects_permission = 'reservations.view_reservation'
     model = Reservation
     template_name = 'reservations/for_reservation/reservation_detail.html'
     context_object_name = 'reservation'
 
 
-class ReservationCreateView(CreateView):
+class ReservationCreateView(LoginRequiredMixin, CreateView):
     model = Reservation
     form_class = ReservationForm
     template_name = 'reservations/for_reservation/reservation_form.html'
     success_url = reverse_lazy('reservation_list')
 
+    def books_for_guest(self):
+        # Staff book phone and walk-in guests, so their bookings are not linked to their own account.
+        return self.request.user.has_perm('reservations.view_reservation')
 
-class ReservationUpdateView(UpdateView):
+    def get_initial(self):
+        initial = super().get_initial()
+
+        if not self.books_for_guest():
+            initial['customer_name'] = self.request.user.get_full_name()
+            initial['phone_number'] = self.request.user.phone_number
+
+        return initial
+
+    def form_valid(self, form):
+        if not self.books_for_guest():
+            form.instance.customer = self.request.user
+
+        return super().form_valid(form)
+
+
+class ReservationUpdateView(OwnerOrPermissionMixin, UpdateView):
+    all_objects_permission = 'reservations.change_reservation'
     model = Reservation
-    form_class = ReservationUpdateForm
     template_name = 'reservations/for_reservation/reservation_form.html'
     success_url = reverse_lazy('reservation_list')
 
+    def get_form_class(self):
+        # Only staff change the status; customers edit the booking details of their own reservation.
+        return ReservationUpdateForm if self.can_access_all() else ReservationForm
 
-class ReservationDeleteView(DeleteView):
+
+class ReservationDeleteView(OwnerOrPermissionMixin, DeleteView):
+    all_objects_permission = 'reservations.delete_reservation'
     model = Reservation
     template_name = 'reservations/for_reservation/reservation_confirm_delete.html'
     success_url = reverse_lazy('reservation_list')

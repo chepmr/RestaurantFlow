@@ -68,12 +68,14 @@
                                     View Tables
                                 </a>
                             </li>
-                            <li>
-                                <a class="dropdown-item"
-                                   href="{% url 'table_create' %}">
-                                    Add Table
-                                </a>
-                            </li>
+                            {% if perms.reservations.add_table %}
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'table_create' %}">
+                                        Add Table
+                                    </a>
+                                </li>
+                            {% endif %}
                         </ul>
                     </li>
 
@@ -90,12 +92,14 @@
                         </a>
 
                         <ul class="dropdown-menu">
-                            <li>
-                                <a class="dropdown-item"
-                                   href="{% url 'reservation_list' %}">
-                                    View Reservations
-                                </a>
-                            </li>
+                            {% if user.is_authenticated %}
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'reservation_list' %}">
+                                        {% if perms.reservations.view_reservation %}View Reservations{% else %}My Reservations{% endif %}
+                                    </a>
+                                </li>
+                            {% endif %}
                             <li>
                                 <a class="dropdown-item"
                                    href="{% url 'reservation_create' %}">
@@ -124,12 +128,14 @@
                                     View Menu
                                 </a>
                             </li>
-                            <li>
-                                <a class="dropdown-item"
-                                   href="{% url 'dish_create' %}">
-                                    Add Dish
-                                </a>
-                            </li>
+                            {% if perms.menu.add_dish %}
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'dish_create' %}">
+                                        Add Dish
+                                    </a>
+                                </li>
+                            {% endif %}
                         </ul>
                     </li>
 
@@ -146,12 +152,14 @@
                         </a>
 
                         <ul class="dropdown-menu">
-                            <li>
-                                <a class="dropdown-item"
-                                   href="{% url 'orders_list' %}">
-                                    View Orders
-                                </a>
-                            </li>
+                            {% if user.is_authenticated %}
+                                <li>
+                                    <a class="dropdown-item"
+                                       href="{% url 'orders_list' %}">
+                                        {% if perms.orders.view_order %}View Orders{% else %}My Orders{% endif %}
+                                    </a>
+                                </li>
+                            {% endif %}
                             <li>
                                 <a class="dropdown-item"
                                    href="{% url 'order_create' %}">
@@ -260,20 +268,24 @@
                             Tables
                         </a>
 
-                        <a href="{% url 'reservation_list' %}"
-                           class="text-white text-decoration-none">
-                            Reservations
-                        </a>
+                        {% if user.is_authenticated %}
+                            <a href="{% url 'reservation_list' %}"
+                               class="text-white text-decoration-none">
+                                Reservations
+                            </a>
+                        {% endif %}
 
                         <a href="{% url 'dish_list' %}"
                            class="text-white text-decoration-none">
                             Menu
                         </a>
 
-                        <a href="{% url 'orders_list' %}"
-                           class="text-white text-decoration-none">
-                            Orders
-                        </a>
+                        {% if user.is_authenticated %}
+                            <a href="{% url 'orders_list' %}"
+                               class="text-white text-decoration-none">
+                                Orders
+                            </a>
+                        {% endif %}
                     </div>
 
                     <small class="text-white-50">

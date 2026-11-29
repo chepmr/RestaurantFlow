@@ -63,10 +63,12 @@
                             View Tables
                         </a>
 
-                        <a href="{% url 'table_create' %}"
-                           class="btn btn-sm btn-outline-secondary">
-                            Add Table
-                        </a>
+                        {% if perms.reservations.add_table %}
+                            <a href="{% url 'table_create' %}"
+                               class="btn btn-sm btn-outline-secondary">
+                                Add Table
+                            </a>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -84,10 +86,12 @@
                     </p>
 
                     <div class="d-grid gap-2">
-                        <a href="{% url 'reservation_list' %}"
-                           class="btn btn-outline-primary">
-                            View Reservations
-                        </a>
+                        {% if user.is_authenticated %}
+                            <a href="{% url 'reservation_list' %}"
+                               class="btn btn-outline-primary">
+                                {% if perms.reservations.view_reservation %}View Reservations{% else %}My Reservations{% endif %}
+                            </a>
+                        {% endif %}
 
                         <a href="{% url 'reservation_create' %}"
                            class="btn btn-sm btn-outline-secondary">
@@ -115,10 +119,12 @@
                             View Menu
                         </a>
 
-                        <a href="{% url 'dish_create' %}"
-                           class="btn btn-sm btn-outline-secondary">
-                            Add Dish
-                        </a>
+                        {% if perms.menu.add_dish %}
+                            <a href="{% url 'dish_create' %}"
+                               class="btn btn-sm btn-outline-secondary">
+                                Add Dish
+                            </a>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -136,10 +142,12 @@
                     </p>
 
                     <div class="d-grid gap-2">
-                        <a href="{% url 'orders_list' %}"
-                           class="btn btn-outline-primary">
-                            View Orders
-                        </a>
+                        {% if user.is_authenticated %}
+                            <a href="{% url 'orders_list' %}"
+                               class="btn btn-outline-primary">
+                                {% if perms.orders.view_order %}View Orders{% else %}My Orders{% endif %}
+                            </a>
+                        {% endif %}
 
                         <a href="{% url 'order_create' %}"
                            class="btn btn-sm btn-outline-secondary">
@@ -235,10 +243,12 @@
                     Create an Order
                 </a>
 
-                <a href="{% url 'orders_list' %}"
-                   class="btn btn-outline-dark btn-lg">
-                    Track Orders
-                </a>
+                {% if user.is_authenticated %}
+                    <a href="{% url 'orders_list' %}"
+                       class="btn btn-outline-dark btn-lg">
+                        Track Orders
+                    </a>
+                {% endif %}
             </div>
         </div>
     </div>

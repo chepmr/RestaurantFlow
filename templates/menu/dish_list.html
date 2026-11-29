@@ -10,9 +10,11 @@
             <p class="text-muted">Browse and manage our dishes.</p>
         </div>
 
-        <a href="{% url 'dish_create' %}" class="btn btn-success">
-            + Add Dish
-        </a>
+        {% if perms.menu.add_dish %}
+            <a href="{% url 'dish_create' %}" class="btn btn-success">
+                + Add Dish
+            </a>
+        {% endif %}
     </div>
 
     <div class="card shadow-sm mb-4">
@@ -99,15 +101,19 @@
                                 Details
                             </a>
 
-                            <a href="{% url 'dish_update' dish.pk %}"
-                               class="btn btn-outline-warning btn-sm">
-                                Edit
-                            </a>
+                            {% if perms.menu.change_dish %}
+                                <a href="{% url 'dish_update' dish.pk %}"
+                                   class="btn btn-outline-warning btn-sm">
+                                    Edit
+                                </a>
+                            {% endif %}
 
-                            <a href="{% url 'dish_delete' dish.pk %}"
-                               class="btn btn-outline-danger btn-sm">
-                                Delete
-                            </a>
+                            {% if perms.menu.delete_dish %}
+                                <a href="{% url 'dish_delete' dish.pk %}"
+                                   class="btn btn-outline-danger btn-sm">
+                                    Delete
+                                </a>
+                            {% endif %}
                         </div>
 
                     </div>

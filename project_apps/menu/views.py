@@ -1,4 +1,5 @@
 
+from django.contrib.auth.mixins import PermissionRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from project_apps.menu.forms import DishForm
@@ -30,21 +31,24 @@ class DishDetailView(DetailView):
     context_object_name = 'dish'
 
 
-class DishCreateView(CreateView):
+class DishCreateView(PermissionRequiredMixin, CreateView):
+    permission_required = 'menu.add_dish'
     model = Dish
     form_class = DishForm
     template_name = 'menu/dish_form.html'
     success_url = reverse_lazy('dish_list')
 
 
-class DishUpdateView(UpdateView):
+class DishUpdateView(PermissionRequiredMixin, UpdateView):
+    permission_required = 'menu.change_dish'
     model = Dish
     form_class = DishForm
     template_name = 'menu/dish_form.html'
     success_url = reverse_lazy('dish_list')
 
 
-class DishDeleteView(DeleteView):
+class DishDeleteView(PermissionRequiredMixin, DeleteView):
+    permission_required = 'menu.delete_dish'
     model = Dish
     template_name = 'menu/dish_confirm_delete.html'
     success_url = reverse_lazy('dish_list')

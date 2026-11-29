@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from project_apps.accounts.testing import make_user
 from project_apps.reservations.models import Reservation, Table
 
 UserModel = get_user_model()
@@ -111,3 +112,80 @@ class ReservationCustomerTests(TestCase):
 
         reservation.refresh_from_db()
         self.assertIsNone(reservation.customer)
+
+
+class ReservationAccessTests(TestCase):
+    def setUp(self):
+        self.table = Table.objects.create(number=1, capacity=4, location='indoor')
+        self.tomorrow = timezone.localdate() + timedelta(days=1)
+        self.customer = make_user('ivan', first_name='Ivan', last_name='Petrov', phone_number='+359888123456')
+        self.client.force_login(self.customer)
+
+    def reservation_data(self):
+        return {
+            'customer_name': 'Ivan Petrov',
+            'phone_number': '+359888123456',
+            'date': self.tomorrow.isoformat(),
+            'time': '19:00',
+            'guests_count': 2,
+            'tables': [self.table.pk],
+        }
+
+    def test_anonymous_user_is_sent_to_login(self):
+        self.client.logout()
+        url = reverse('reservation_list')
+
+        response = self.client.get(url)
+
+        self.assertRedirects(response, f"{reverse('login')}?next={url}")
+
+    def test_customer_form_is_filled_from_their_profile(self):
+        response = self.client.get(reverse('reservation_create'))
+
+        initial = response.context['form'].initial
+        self.assertEqual((initial['customer_name'], initial['phone_number']), ('Ivan Petrov', '+359888123456'))
+
+    def test_customer_reservation_is_linked_to_them(self):
+        response = self.client.post(reverse('reservation_create'), self.reservation_data())
+
+        self.assertRedirects(response, reverse('reservation_list'))
+        self.assertEqual(Reservation.objects.get().customer, self.customer)
+
+    def test_staff_reservation_for_a_guest_has_no_customer(self):
+        self.client.force_login(make_user('manager', 'Managers'))
+
+        self.client.post(reverse('reservation_create'), self.reservation_data())
+
+        self.assertIsNone(Reservation.objects.get().customer)
+
+    def test_customer_sees_only_their_own_reservations(self):
+        own_reservation = make_reservation(self.table, self.tomorrow, time(19, 0), customer=self.customer)
+        make_reservation(self.table, self.tomorrow, time(12, 0))
+
+        response = self.client.get(reverse('reservation_list'))
+
+        self.assertQuerySetEqual(response.context['reservations'], [own_reservation])
+
+    def test_reservation_of_another_customer_is_not_found(self):
+        other = make_reservation(self.table, self.tomorrow, time(19, 0), customer=make_user('maria'))
+
+        for name in ['reservation_detail', 'reservation_update', 'reservation_delete']:
+            with self.subTest(name):
+                response = self.client.get(reverse(name, args=[other.pk]))
+                self.assertEqual(response.status_code, 404)
+
+    def test_only_staff_can_change_the_status(self):
+        reservation = make_reservation(self.table, self.tomorrow, time(19, 0), customer=self.customer)
+        url = reverse('reservation_update', args=[reservation.pk])
+
+        customer_form = self.client.get(url).context['form']
+        self.client.force_login(make_user('manager', 'Managers'))
+        manager_form = self.client.get(url).context['form']
+
+        self.assertNotIn('status', customer_form.fields)
+        self.assertIn('status', manager_form.fields)
+
+    def test_customer_cannot_add_a_table(self):
+        response = self.client.get(reverse('table_create'))
+
+        self.assertEqual(response.status_code, 403)

@@ -74,15 +74,19 @@
                             Back to Menu
                         </a>
 
-                        <a href="{% url 'dish_update' dish.pk %}"
-                           class="btn btn-warning">
-                            Edit Dish
-                        </a>
+                        {% if perms.menu.change_dish %}
+                            <a href="{% url 'dish_update' dish.pk %}"
+                               class="btn btn-warning">
+                                Edit Dish
+                            </a>
+                        {% endif %}
 
-                        <a href="{% url 'dish_delete' dish.pk %}"
-                           class="btn btn-danger">
-                            Delete Dish
-                        </a>
+                        {% if perms.menu.delete_dish %}
+                            <a href="{% url 'dish_delete' dish.pk %}"
+                               class="btn btn-danger">
+                                Delete Dish
+                            </a>
+                        {% endif %}
                     </div>
 
                 </div>

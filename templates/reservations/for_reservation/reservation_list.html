@@ -6,8 +6,13 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h1 class="fw-bold mb-2">Restaurant Reservations</h1>
-        <p class="text-muted mb-0">View and manage all restaurant reservations.</p>
+        {% if perms.reservations.view_reservation %}
+            <h1 class="fw-bold mb-2">Restaurant Reservations</h1>
+            <p class="text-muted mb-0">View and manage all restaurant reservations.</p>
+        {% else %}
+            <h1 class="fw-bold mb-2">My Reservations</h1>
+            <p class="text-muted mb-0">View and manage your reservations.</p>
+        {% endif %}
     </div>
 
     <a href="{% url 'reservation_create' %}" class="btn btn-warning fw-semibold">
@@ -79,15 +84,19 @@
                                             Details
                                         </a>
 
-                                        <a href="{% url 'reservation_update' reservation.pk %}"
-                                           class="btn btn-sm btn-outline-warning">
-                                            Edit
-                                        </a>
+                                        {% if perms.reservations.change_reservation or reservation.customer_id == user.pk %}
+                                            <a href="{% url 'reservation_update' reservation.pk %}"
+                                               class="btn btn-sm btn-outline-warning">
+                                                Edit
+                                            </a>
+                                        {% endif %}
 
-                                        <a href="{% url 'reservation_delete' reservation.pk %}"
-                                           class="btn btn-sm btn-outline-danger">
-                                            Delete
-                                        </a>
+                                        {% if perms.reservations.delete_reservation or reservation.customer_id == user.pk %}
+                                            <a href="{% url 'reservation_delete' reservation.pk %}"
+                                               class="btn btn-sm btn-outline-danger">
+                                                Delete
+                                            </a>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>
@@ -101,7 +110,11 @@
                 <h4 class="fw-semibold">No Reservations Yet</h4>
 
                 <p class="text-muted">
-                    There are no reservations in the restaurant.
+                    {% if perms.reservations.view_reservation %}
+                        There are no reservations in the restaurant.
+                    {% else %}
+                        You have no reservations yet.
+                    {% endif %}
                 </p>
 
                 <a href="{% url 'reservation_create' %}" class="btn btn-warning">
