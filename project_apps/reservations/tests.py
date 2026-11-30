@@ -8,6 +8,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from project_apps.accounts.testing import make_user
+from project_apps.orders.models import Order
+from project_apps.reservations.forms import ReservationForm, ReservationUpdateForm, TableForm
 from project_apps.reservations.models import Reservation, Table
 from project_apps.reservations.tasks import complete_past_reservations, send_reservation_confirmation
 
@@ -15,13 +17,13 @@ UserModel = get_user_model()
 PASSWORD = 'Tasty-Table-2026'
 
 
-def make_reservation(table, reservation_date, reservation_time, status='confirmed', **extra):
+def make_reservation(table, reservation_date, reservation_time, status='confirmed', guests_count=2, **extra):
     reservation = Reservation.objects.create(
         customer_name='Ivan Petrov',
         phone_number='+359888123456',
         date=reservation_date,
         time=reservation_time,
-        guests_count=2,
+        guests_count=guests_count,
         status=status,
         **extra,
     )
@@ -276,3 +278,162 @@ class CompletePastReservationsTests(TestCase):
             upcoming.pk: 'confirmed',
             cancelled.pk: 'cancelled',
         })
+
+
+class TableCapacityFormTests(TestCase):
+    def setUp(self):
+        self.table = Table.objects.create(number=1, capacity=4, location='indoor')
+        self.tomorrow = timezone.localdate() + timedelta(days=1)
+
+    def form(self, capacity):
+        return TableForm({'number': 1, 'capacity': capacity, 'location': 'indoor', 'in_service': True}, instance=self.table)
+
+    def test_capacity_cannot_drop_below_an_upcoming_booking(self):
+        make_reservation(self.table, self.tomorrow, time(19, 0), guests_count=4)
+
+        form = self.form(3)
+
+        self.assertEqual(form.errors['capacity'], ['The new capacity is too small for an active or upcoming reservation.'])
+
+    def test_other_tables_of_the_booking_count_towards_the_seats(self):
+        second_table = Table.objects.create(number=2, capacity=2, location='indoor')
+        reservation = make_reservation(self.table, self.tomorrow, time(19, 0), guests_count=5)
+        reservation.tables.add(second_table)
+
+        self.assertTrue(self.form(3).is_valid())
+
+    def test_past_and_cancelled_bookings_do_not_limit_the_capacity(self):
+        make_reservation(self.table, timezone.localdate() - timedelta(days=1), time(19, 0), guests_count=4)
+        make_reservation(self.table, self.tomorrow, time(19, 0), status='cancelled', guests_count=4)
+
+        self.assertTrue(self.form(1).is_valid())
+
+
+class TablePageTests(TestCase):
+    def setUp(self):
+        self.table = Table.objects.create(number=1, capacity=4, location='indoor')
+        self.client.force_login(make_user('manager', 'Managers'))
+
+    def test_taking_a_booked_table_out_of_service_warns_but_saves(self):
+        make_reservation(self.table, timezone.localdate() + timedelta(days=1), time(19, 0))
+
+        response = self.client.post(
+            reverse('table_update', args=[self.table.pk]),
+            {'number': 1, 'capacity': 4, 'location': 'indoor'},
+            follow=True,
+        )
+
+        self.assertContains(response, 'This table has active or upcoming reservations.')
+        self.table.refresh_from_db()
+        self.assertFalse(self.table.in_service)
+
+    def test_table_with_orders_cannot_be_deleted(self):
+        Order.objects.create(table=self.table)
+
+        page = self.client.get(reverse('table_delete', args=[self.table.pk]))
+        response = self.client.post(reverse('table_delete', args=[self.table.pk]))
+
+        self.assertTrue(page.context['has_orders'])
+        self.assertRedirects(response, reverse('table_detail', args=[self.table.pk]))
+        self.assertTrue(Table.objects.filter(pk=self.table.pk).exists())
+
+
+class ReservationFormTests(TestCase):
+    def setUp(self):
+        self.table = Table.objects.create(number=1, capacity=4, location='indoor')
+        self.day = timezone.localdate() + timedelta(days=2)
+
+    def data(self, **fields):
+        return {
+            'customer_name': 'Ivan Petrov',
+            'phone_number': '+359888123456',
+            'date': self.day.isoformat(),
+            'time': '19:00',
+            'guests_count': 2,
+            'tables': [self.table.pk],
+            **fields,
+        }
+
+    def test_valid_booking(self):
+        self.assertTrue(ReservationForm(self.data()).is_valid())
+
+    def test_name_needs_a_first_and_last_name_of_letters(self):
+        cases = {
+            'Ivan': 'Enter your first and last name separated by one space.',
+            'Ivan  Petrov': 'Enter your first and last name separated by one space.',
+            'I Petrov': 'First and last name must contain at least 2 letters each.',
+            'Ivan P3trov': 'Name must contain only letters.',
+        }
+
+        for name, message in cases.items():
+            with self.subTest(name):
+                form = ReservationForm(self.data(customer_name=name))
+                self.assertEqual(form.errors['customer_name'], [message])
+
+    def test_booking_cannot_be_in_the_past(self):
+        yesterday = timezone.localdate() - timedelta(days=1)
+
+        form = ReservationForm(self.data(date=yesterday.isoformat()))
+
+        self.assertEqual(form.errors['date'], ['Reservation cannot be in the past.'])
+
+    def test_tables_need_enough_seats(self):
+        form = ReservationForm(self.data(guests_count=5))
+
+        self.assertEqual(form.errors['tables'], ['Not enough capacity for all guests.'])
+
+    def test_out_of_service_table_cannot_be_chosen(self):
+        broken = Table.objects.create(number=2, capacity=4, location='garden', in_service=False)
+
+        form = ReservationForm(self.data(tables=[broken.pk]))
+
+        self.assertIn('tables', form.errors)
+
+    def test_existing_booking_keeps_a_table_that_went_out_of_service(self):
+        reservation = make_reservation(self.table, self.day, time(19, 0))
+        Table.objects.filter(pk=self.table.pk).update(in_service=False)
+
+        self.assertTrue(ReservationForm(self.data(), instance=reservation).is_valid())
+
+    def test_overlapping_bookings_are_refused(self):
+        make_reservation(self.table, self.day, time(19, 0))
+
+        for start in ['17:01', '20:00', '20:59']:
+            with self.subTest(start):
+                form = ReservationForm(self.data(time=start))
+                self.assertEqual(form.errors['tables'], ['One or more tables are already reserved.'])
+
+    def test_back_to_back_bookings_are_allowed(self):
+        make_reservation(self.table, self.day, time(19, 0))
+
+        for start in ['17:00', '21:00']:
+            with self.subTest(start):
+                self.assertTrue(ReservationForm(self.data(time=start)).is_valid())
+
+    def test_overlap_is_found_across_midnight(self):
+        make_reservation(self.table, self.day, time(23, 0))
+        next_day = (self.day + timedelta(days=1)).isoformat()
+
+        form = ReservationForm(self.data(date=next_day, time='00:30'))
+
+        self.assertEqual(form.errors['tables'], ['One or more tables are already reserved.'])
+
+    def test_cancelled_booking_frees_the_table(self):
+        make_reservation(self.table, self.day, time(19, 0), status='cancelled')
+
+        self.assertTrue(ReservationForm(self.data()).is_valid())
+
+    def test_editing_a_booking_does_not_clash_with_itself(self):
+        reservation = make_reservation(self.table, self.day, time(19, 0))
+
+        self.assertTrue(ReservationForm(self.data(time='19:30'), instance=reservation).is_valid())
+
+    def test_staff_can_cancel_a_past_booking(self):
+        reservation = make_reservation(self.table, timezone.localdate() - timedelta(days=1), time(19, 0))
+        data = self.data(date=reservation.date.isoformat())
+
+        cancelled = ReservationUpdateForm({**data, 'status': 'cancelled'}, instance=reservation)
+        confirmed = ReservationUpdateForm({**data, 'status': 'confirmed'}, instance=reservation)
+
+        self.assertTrue(cancelled.is_valid())
+        self.assertEqual(confirmed.errors['date'], ['Reservation cannot be in the past.'])

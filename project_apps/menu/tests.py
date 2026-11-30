@@ -4,7 +4,10 @@ from django.test import TestCase
 from django.urls import reverse
 
 from project_apps.accounts.testing import make_user
+from project_apps.menu.forms import DishForm
 from project_apps.menu.models import Allergen, Dish
+from project_apps.orders.models import Order, OrderItem
+from project_apps.reservations.models import Table
 
 
 class DishAllergenTests(TestCase):
@@ -84,3 +87,49 @@ class DishListPaginationTests(TestCase):
 
         self.assertContains(response, 'href="?category=starter&amp;page=2"')
         self.assertNotContains(response, 'Kavarma')
+
+
+class DishFormTests(TestCase):
+    def data(self, **fields):
+        return {'name': 'Banitsa', 'category': 'starter', 'description': '', 'price': '4.50', **fields}
+
+    def test_name_rules(self):
+        cases = {
+            'Banitsa!': 'Dish name can contain only letters, numbers, spaces and hyphens.',
+            '7 - 11': 'Dish name can contain only letters, numbers, spaces and hyphens.',
+            '123': 'Please enter a valid dish name.',
+        }
+
+        for name, message in cases.items():
+            with self.subTest(name):
+                self.assertEqual(DishForm(self.data(name=name)).errors['name'], [message])
+
+    def test_names_with_digits_and_hyphens_are_allowed(self):
+        self.assertTrue(DishForm(self.data(name='Kebapche-3 Pieces')).is_valid())
+
+    def test_price_must_be_at_least_fifty_cents(self):
+        self.assertIn('price', DishForm(self.data(price='0.49')).errors)
+        self.assertTrue(DishForm(self.data(price='0.50')).is_valid())
+
+
+class DishDeletePageTests(TestCase):
+    def setUp(self):
+        self.dish = Dish.objects.create(name='Tarator', category='starter', price=Decimal('3.80'))
+        self.client.force_login(make_user('manager', 'Managers'))
+
+    def test_dish_in_an_order_is_kept(self):
+        order = Order.objects.create(table=Table.objects.create(number=1, capacity=2, location='indoor'))
+        OrderItem.objects.create(order=order, dish=self.dish, quantity=1, unit_price=self.dish.price)
+
+        page = self.client.get(reverse('dish_delete', args=[self.dish.pk]))
+        response = self.client.post(reverse('dish_delete', args=[self.dish.pk]))
+
+        self.assertTrue(page.context['has_orders'])
+        self.assertRedirects(response, reverse('dish_detail', args=[self.dish.pk]))
+        self.assertTrue(Dish.objects.filter(pk=self.dish.pk).exists())
+
+    def test_dish_without_orders_is_deleted(self):
+        response = self.client.post(reverse('dish_delete', args=[self.dish.pk]))
+
+        self.assertRedirects(response, reverse('dish_list'))
+        self.assertFalse(Dish.objects.filter(pk=self.dish.pk).exists())

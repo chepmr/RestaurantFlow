@@ -1,0 +1,13 @@
+[run]
+source =
+    project_apps
+    restaurant_op_system
+omit =
+    */migrations/*
+    */tests.py
+    restaurant_op_system/asgi.py
+    restaurant_op_system/wsgi.py
+
+[report]
+show_missing = True
+skip_covered = True

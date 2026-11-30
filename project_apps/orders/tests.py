@@ -108,6 +108,25 @@ class OrderCreateViewTests(OrderTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Order.objects.exists())
 
+    def test_create_page_offers_empty_dish_rows(self):
+        response = self.client.get(reverse('order_create'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['item_formset'].prefix, 'items')
+        # min_num=1 plus extra=2.
+        self.assertEqual(len(response.context['item_formset'].forms), 3)
+
+    def test_missing_table_shows_the_dish_row_errors_too(self):
+        data = order_data(self.table, [{'dish': self.salad.pk, 'quantity': 0}])
+        data['table'] = ''
+
+        response = self.client.post(reverse('order_create'), data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('table', response.context['form'].errors)
+        self.assertIn('quantity', response.context['item_formset'].forms[0].errors)
+        self.assertFalse(Order.objects.exists())
+
 
 class OrderUpdateViewTests(OrderTestCase):
     def update_data(self, order, rows):
@@ -258,8 +277,10 @@ class OrderAccessTests(OrderTestCase):
     def test_customer_cannot_cancel_order_the_kitchen_started(self):
         own_order = self.make_order((self.salad, 1), customer=self.customer, status=Order.Status.PREPARING)
 
+        page = self.client.get(reverse('order_delete', args=[own_order.pk]))
         response = self.client.post(reverse('order_delete', args=[own_order.pk]))
 
+        self.assertFalse(page.context['can_delete'])
         self.assertRedirects(response, reverse('order_detail', args=[own_order.pk]))
         self.assertTrue(Order.objects.filter(pk=own_order.pk).exists())
 
