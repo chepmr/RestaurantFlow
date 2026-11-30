@@ -1,331 +1,241 @@
-
 # RestaurantFlow
 
-RestaurantFlow is a web application for managing restaurant tables, reservations, menus, and orders. I developed it as an individual project for the SoftUni Django Basics Regular Exam in October 2026.
+RestaurantFlow is a web application for running a restaurant: guests browse the menu and book tables, customers order food and review dishes, and staff manage tables, reservations and the kitchen's order flow. It also offers a REST API and sends email notifications in the background.
 
-The idea behind the project is simple: customers can reserve a table in advance or order food directly from a table when they visit the restaurant. These two features work independently, so making a reservation is not required to place an order.
+It started as my SoftUni **Django Basics** exam project (October 2026) and was extended for the **Django Advanced** regular exam (December 2026).
 
-The application also provides basic management functionality for restaurant tables, dishes, reservations, and orders.
+**Live site:** _not deployed yet_
+
+## Demo accounts
+
+Running `python manage.py create_demo_data` creates one account per role, plus sample tables, dishes, a reservation and an order. All demo accounts use the password **`Demo-Table-2026`**.
+
+| Username | Role | What to try |
+|---|---|---|
+| `demo_manager` | Manager | Add and edit dishes and tables, manage all reservations and orders, delete reviews, manage allergens in `/admin/` |
+| `demo_waiter` | Waiter | Kitchen board at `/orders/kitchen/`, move orders to the next status, book tables and take orders for guests |
+| `demo_customer` | Customer | Book a table, place and cancel orders, review dishes, edit the profile |
+
+You can also register a new customer account at `/accounts/register/`.
 
 ## Technologies
 
-- Python 3.14
-- Django 6.1.2
-- SQLite
-- Django ORM
-- Django Templates
-- HTML5, CSS3, JavaScript
-- Bootstrap 5
-
-## Features
-
-### Tables
-
-Restaurant tables can be created, viewed, edited, and deleted.
-
-Each table has a unique number, a seating capacity, a location (Indoor, Terrace, or Garden), and a field indicating whether it is in service.
-
-Tables with existing orders or active/upcoming confirmed reservations cannot be deleted.
-
-### Reservations
-
-Customers can make reservations by choosing a date, time, number of guests, and one or more tables.
-
-Reservations use a two-hour time interval. For confirmed reservations, the form checks that:
-
-- The reservation is not in the past.
-- The selected tables are in service.
-- The combined table capacity is sufficient for the guests.
-- The selected tables do not have overlapping confirmed reservations.
-
-Customer names and phone numbers are also validated.
-
-Reservations can be viewed, edited, and deleted through the website.
-
-### Menu
-
-The menu contains dishes organized into four categories: Starters, Main Dishes, Desserts, and Drinks.
-
-Each dish has a name, category, price, optional description, and availability status.
-
-Dishes can be created, viewed, edited, and deleted. Dishes associated with existing orders are protected from deletion. The menu also supports filtering by category.
-
-A custom validator checks dish names, while Django's minimum-value validation ensures that prices meet the required minimum.
-
-### Orders
-
-Customers can select a table and choose dishes from the menu without making a reservation.
-
-When creating an order, only tables in service and available dishes are displayed.
-
-New orders start with the status **Pending**. When editing an order, the status can be changed to Preparing, Ready, or Served.
-
-The table assigned to an existing order is displayed as a disabled field to prevent accidental changes.
-
-Each available dish is displayed with its price, and the order form calculates the total as dishes are selected or removed.
-
-The total is also displayed on the order list and detail pages.
-
-## Project Structure
-
-The project contains three Django applications and four database models.
-
-```text
-RestaurantFlow/
-│
-├── project_apps/
-│   ├── reservations/
-│   │   ├── models.py
-│   │   ├── forms.py
-│   │   ├── validators.py
-│   │   ├── views.py
-│   │   ├── urls.py
-│   │   └── migrations/
-│   │
-│   ├── menu/
-│   │   ├── models.py
-│   │   ├── forms.py
-│   │   ├── validators.py
-│   │   ├── views.py
-│   │   ├── urls.py
-│   │   └── migrations/
-│   │
-│   └── orders/
-│       ├── models.py
-│       ├── forms.py
-│       ├── views.py
-│       ├── urls.py
-│       ├── migrations/
-│       └── templatetags/
-│           └── order_extras.py
-│
-├── restaurant_op_system/
-│   ├── settings.py
-│   ├── urls.py
-│   └── views.py
-│
-├── templates/
-│   ├── base.html
-│   ├── home.html
-│   ├── 404.html
-│   ├── reservations/
-│   ├── menu/
-│   └── orders/
-│
-├── static/
-│   └── css/
-│       └── style.css
-│
-├── manage.py
-├── requirements.txt
-├── .gitignore
-└── README.md
-```
-
-### Models and Relationships
-
-| Model | Relationships |
+| Area | Tools |
 |---|---|
-| Table | Referenced by reservations and orders |
-| Reservation | Many-to-Many with Table |
-| Dish | Many-to-Many with Order |
-| Order | ForeignKey to Table and Many-to-Many with Dish |
+| Backend | Python 3.14, Django 6.1, Django REST Framework 3.18 |
+| Background tasks | Celery 5.7 with Redis 7 as the message broker, Celery beat for scheduled tasks |
+| Database | PostgreSQL 17 (SQLite for quick local development) |
+| Files and email | Amazon S3 via django-storages for uploads, SMTP for email |
+| Frontend | Django templates, Bootstrap 5, a little JavaScript |
+| Serving | gunicorn, WhiteNoise for static files, Caddy for HTTPS |
+| Tooling | Docker and Docker Compose, coverage.py, pyflakes |
 
-The Many-to-Many relationship between reservations and tables allows a reservation to include more than one table.
+## Features by role
 
-Each order belongs to one table but can contain multiple different dishes.
+### Guests (not signed in)
+- Browse the menu, filter it by category and see each dish's allergens, average rating and reviews.
+- See the restaurant's tables.
+- Register or sign in.
 
-## Django Functionality
+### Customers
+- **Reservations:** book one or more tables. The form is prefilled from the profile. Customers see, edit and cancel only their own reservations.
+- **Orders:** choose a table and dishes with quantities; the total updates live while choosing. Customers see only their own orders and may cancel one only while it is still **Pending**.
+- **Reviews:** rate a dish from 1 to 5 with an optional comment; one review per dish, which its author can edit or delete.
+- **Profile:** edit name, phone number and avatar (JPG, PNG or WebP, up to 2 MB), or delete the account. Reservations and orders of a deleted account are kept without the customer link.
+- **Emails:** a confirmation after booking a table, and a message when an order is ready.
 
-The project uses Django Class-Based Views for CRUD operations.
+### Waiters (`Waiters` group)
+- See all tables, reservations and orders.
+- Book tables and take orders for phone or walk-in guests; these are not linked to the waiter's own account.
+- Change an order's status, and use the **kitchen board**: Pending, Preparing and Ready columns, oldest first, with one click to move an order on.
 
-All four models have List, Detail, Create, Update, and Delete views. Deleting an object requires confirmation.
+### Managers (`Managers` group)
+- Everything a waiter can do, plus creating, editing and deleting dishes, tables, reservations and orders.
+- Delete any review.
+- Manage allergens in the Django admin.
 
-Other Django features used in the project include:
+### Administrators
+- Full access through the Django admin at `/admin/`, with search and filters for every model.
 
-- ModelForms and custom form validation
-- Custom validators
-- Django ORM queries and relationships
-- Pagination
-- Filtering and ordering
-- Template inheritance
-- Built-in template tags and filters
-- A custom template filter
-- A custom 404 page
+The `Managers` and `Waiters` groups and their permissions are created automatically by `python manage.py migrate`.
 
-### Custom Template Filter
+## Business rules
 
-The `order_total` filter is defined in:
+- **Reservations** last 2 hours. A confirmed reservation cannot be in the past, its tables must have enough seats for all guests, and it cannot overlap another confirmed reservation of the same table (also across midnight). Back-to-back bookings are allowed.
+- **Tables** that are out of service cannot be chosen for new reservations. A table cannot be deleted while it has orders or an active or upcoming reservation, and its capacity cannot drop below the guests of such a reservation.
+- **Dishes** must have a name made of letters, numbers, spaces and hyphens and cost at least €0.50. A dish that appears in an order cannot be deleted, and unavailable dishes cannot be ordered.
+- **Orders** move through Pending → Preparing → Ready → Served. Each order line stores the dish price at the time of ordering, so later menu changes do not alter existing orders. A second click on an outdated kitchen board does not skip a status.
+- **Past reservations** that are still confirmed are marked **Completed** automatically every 15 minutes.
 
-`project_apps/orders/templatetags/order_extras.py`
+## Project structure
 
-It calculates the sum of the current prices of the dishes included in an order.
+| App | Responsibility |
+|---|---|
+| `accounts` | Custom user model (`AppUser`), registration, login, profile, role groups and the owner/permission mixin |
+| `menu` | Dishes and allergens |
+| `reservations` | Tables, reservations and the reservation background tasks |
+| `orders` | Orders, order lines, the kitchen board and the "order ready" email task |
+| `reviews` | Dish reviews and ratings |
+| `api` | REST API (serializers, viewsets, permissions) |
+| `common` | Shared template tags and filters, background-task helper, the `create_demo_data` command |
 
-The filter is used in the order list template. The order detail page receives a separately calculated `total_price` from `OrderDetailView`.
+Project settings, URLs, the Celery app and the home page live in `restaurant_op_system/`. Templates are in `templates/` (with shared partials for forms, pagination, status badges and messages, and custom 403, 404 and 500 pages) and static files in `static/`.
 
-## Installation
+### Models
 
-The project was developed using Python 3.14 and Django 6.1.2.
+| Model | Main fields and relationships |
+|---|---|
+| `AppUser` | Django user with a unique email, phone number and avatar |
+| `Allergen` | Unique name; many-to-many with `Dish` |
+| `Dish` | Name, category, price, description, availability, allergens |
+| `Table` | Unique number, capacity, location, in service |
+| `Reservation` | Name, phone, date, time, guests, status; many-to-many with `Table`; optional customer (`AppUser`) |
+| `Order` | Table, status, notes; optional customer; dishes through `OrderItem` |
+| `OrderItem` | Order, dish, quantity, unit price (unique per order and dish) |
+| `Review` | Author, dish, rating 1–5, comment (unique per author and dish) |
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/chepmr/RestaurantFlow.git
-cd RestaurantFlow
-```
-
-### 2. Create a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Activate the virtual environment.
-
-**Windows (PowerShell):**
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-**macOS / Linux:**
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-### 4. Apply migrations
-
-```bash
-python manage.py migrate
-```
-
-This creates the SQLite database and the required tables.
-
-### 5. Run the server
-
-```bash
-python manage.py runserver
-```
-
-Open the application at:
-
-http://127.0.0.1:8000/
-
-## Using the Application
-
-The project does not require predefined data or manual database setup.
-
-After starting the server, you can create everything through the website.
-
-A simple way to get started is:
-
-1. Open **Tables** and create a restaurant table.
-2. Open **Menu** and add a few dishes.
-3. Create a reservation by selecting one or more tables.
-4. Open **Orders**, select a table and choose dishes.
-5. View the order details to see the selected dishes and total price.
-
-All main sections are accessible from the navigation bar.
-
-Django Admin is not required to use the application.
-
-## Main URLs
+## Main pages
 
 | Page | URL |
 |---|---|
 | Home | `/` |
+| Menu | `/menu/dishes/` |
 | Tables | `/reservations/tables/` |
 | Reservations | `/reservations/list/` |
-| Menu | `/menu/dishes/` |
+| Book a table | `/reservations/create/` |
 | Orders | `/orders/` |
+| Kitchen board | `/orders/kitchen/` |
+| Register / sign in | `/accounts/register/`, `/accounts/login/` |
+| Profile | `/accounts/profile/` |
+| Admin | `/admin/` |
 
-## Configuration
+## REST API
 
-The project uses SQLite and is configured for local development.
+The API lives under `/api/`. Opened in a browser, it shows Django REST Framework's browsable API (sign in at `/api/auth/login/`). Lists are paginated, 10 items per page.
 
-No external database server is needed.
+| Method and URL | Who | Description |
+|---|---|---|
+| `GET /api/dishes/` | Anyone | Menu with allergens, average rating and review count; filter with `?category=starter` |
+| `GET /api/dishes/<id>/` | Anyone | One dish |
+| `POST`, `PUT`, `PATCH`, `DELETE /api/dishes/…` | Managers | Change the menu; a dish that appears in an order cannot be deleted (409) |
+| `GET /api/orders/`, `GET /api/orders/<id>/` | Signed-in users | Customers get their own orders, staff get all; includes lines and total |
+| `POST /api/orders/<id>/advance/` | Waiters, Managers | Move the order to its next status; send `{"status": "<status shown on your screen>"}`. An outdated status returns 409 |
+| `POST /api/token/` | Anyone with an account | Exchange username and password for an API token |
 
-The Django secret key can be provided through the `DJANGO_SECRET_KEY` environment variable. If it is not set, Django generates a new key when the application starts. The generated key is not preserved between restarts.
-
-The current settings use `DEBUG = True` and allow access through `localhost` and `127.0.0.1`.
-
-For production use, these settings would need to be adjusted, including a persistent secret key, allowed hosts, and static file configuration.
-
-## Testing
-
-The application has been manually tested through the browser, including starting it with a new, empty SQLite database.
-
-The checks included:
-
-- Creating all four models through the interface
-- Viewing, editing, and deleting records
-- Form validation and error messages
-- Reservation capacity and overlapping time checks
-- Model relationships
-- Order creation and status updates
-- Total price calculations
-- Delete confirmation and table deletion restrictions
-- Navigation and the custom 404 page
-
-The application was tested without using Django Admin or manually inserting database records.
-
-Automated test coverage is not included in the current version.
-
-## Current Limitations
-
-RestaurantFlow is an educational project rather than a production-ready restaurant system.
-
-At the moment, orders do not support separate quantities for the same dish. Order totals are calculated using the current menu prices, and historical prices are not stored separately.
-
-The application also does not include online payments, customer authentication, or verification that a customer is physically present at a table.
-
-These features are outside the scope of the current version.
-
-
-## Final Testing and Verification
-
-RestaurantFlow has been manually tested to verify its core functionality and compliance with the Django Basics exam requirements.
-
-### Functional Testing
-
-- Creating, viewing, updating, and deleting tables, reservations, dishes, and orders.
-- Confirming deletions before removing records.
-- Validating form inputs and displaying meaningful error messages.
-- Checking table capacity and overlapping reservations.
-- Verifying relationships between tables, reservations, orders, and dishes.
-- Testing navigation between pages and the custom 404 error page.
-- Confirming that orders can be created independently of reservations.
-
-### Database and Setup
-
-The application uses SQLite and does not require prepopulated data, fixtures, or Django Admin to create records.
-
-Database migrations can be applied using:
+Example with a token:
 
 ```bash
-python manage.py migrate
+curl -X POST https://<host>/api/token/ -d "username=demo_waiter" -d "password=Demo-Table-2026"
+curl -H "Authorization: Token <token>" https://<host>/api/orders/
 ```
 
-The development server can be started using:
+## Background tasks
+
+Celery workers handle work that should not slow down a page:
+
+| Task | When |
+|---|---|
+| Reservation confirmation email | After a customer's reservation is saved |
+| "Your order is ready" email | When a customer's order moves to Ready |
+| Complete past reservations | Every 15 minutes (Celery beat) |
+
+Tasks are queued only after the database transaction commits. If Redis cannot be reached, the error is logged and the page still works; only the email is lost.
+
+## Running locally
+
+Requires Python 3.14.
 
 ```bash
+git clone https://github.com/chepmr/RestaurantFlow.git
+cd RestaurantFlow
+python -m venv .venv
+```
+
+Activate the virtual environment (`.\.venv\Scripts\Activate.ps1` on Windows, `source .venv/bin/activate` on macOS and Linux), then:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python manage.py migrate
+python manage.py create_demo_data
 python manage.py runserver
 ```
 
-All main records can be created and managed directly through the application's web interface.
+Open http://127.0.0.1:8000/. Without a `.env` file the project runs with `DEBUG=True`, SQLite and emails printed to the console. To use other settings, copy `.env.example` to `.env` and edit it.
 
-[GitHub Repository](https://github.com/chepmr/RestaurantFlow
+### Background tasks locally
 
+The site works without Redis, but emails and scheduled tasks need Redis and a worker. With Docker installed:
+
+```bash
+docker run -d --name restaurantflow-redis -p 6379:6379 redis:7-alpine
+celery -A restaurant_op_system worker --loglevel info
+celery -A restaurant_op_system beat --loglevel info
+```
+
+On Windows, start the worker with `--pool=solo`. Emails are printed in the worker's output.
+
+## Running with Docker Compose
+
+`docker-compose.yml` runs the whole stack: the web app (gunicorn), a one-off migration step, the Celery worker and beat, Redis and Caddy (HTTPS). PostgreSQL comes from `DATABASE_URL`, or from a local container with the `local-db` profile.
+
+1. Copy `.env.example` to `.env` and set at least:
+   ```
+   DEBUG=False
+   SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(50))">
+   ALLOWED_HOSTS=localhost
+   CSRF_TRUSTED_ORIGINS=https://localhost
+   DATABASE_URL=postgres://restaurantflow:restaurantflow@db:5432/restaurantflow
+   EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
+   SITE_ADDRESS=localhost
+   ```
+2. Start everything and add the demo data:
+   ```bash
+   docker compose --profile local-db up -d --build
+   docker compose exec web python manage.py create_demo_data
+   ```
+3. Open https://localhost/. Caddy uses its own certificate for `localhost`, so the browser shows a warning first.
+
+`manage.py runserver` reads the same `.env` file, so remove or rename it before going back to running without Docker.
+
+## Configuration
+
+All settings come from environment variables or the `.env` file; `.env.example` describes each one.
+
+| Variable | Purpose |
+|---|---|
+| `DEBUG` | `False` in production; enables HTTPS redirects and secure cookies |
+| `SECRET_KEY` | Required when `DEBUG=False`; must not contain `$` (Docker Compose would treat it as a variable) |
+| `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` | Host names and origins the site is served from |
+| `DATABASE_URL` | PostgreSQL connection string; SQLite when empty |
+| `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME` | S3 bucket for uploads; the local `media` folder when empty |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | Email delivery (SMTP in production) |
+| `DEFAULT_FROM_EMAIL` | Sender of the notification emails |
+| `REDIS_URL` | Celery broker (set automatically inside Docker Compose) |
+| `SITE_ADDRESS` | Host name Caddy serves and gets an HTTPS certificate for |
+| `SECURE_SSL_REDIRECT`, `SECURE_HSTS_SECONDS` | HTTPS settings used when `DEBUG=False` |
+
+## Tests
+
+```bash
+python manage.py test
+```
+
+The test suite covers models, forms and their validation rules, views and permissions for every role, the REST API, the background tasks, template tags, error pages and the demo data command. To measure coverage:
+
+```bash
+python -m coverage run manage.py test
+python -m coverage report
+```
+
+## Deployment
+
+The production setup runs the Docker Compose stack on an Amazon EC2 server:
+
+- **Amazon RDS** (PostgreSQL) holds the database.
+- **Amazon S3** stores uploaded avatars in a private bucket; pages use signed links that expire. The server's IAM role grants access, so no AWS keys are stored on it.
+- **Caddy** serves the site over HTTPS with a free Let's Encrypt certificate for the server's `sslip.io` host name.
+- **SMTP** (Brevo) delivers the emails sent by the Celery worker.
 
 ## Author
 
-**Atanas Naydenov**
-
-SoftUni Django Basics Regular Exam — October 2026
+**Atanas Naydenov**: SoftUni Django Basics (October 2026) and Django Advanced (December 2026) regular exams.
