@@ -136,17 +136,9 @@ class OrderAdvanceStatusView(PermissionRequiredMixin, View):
 
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
-        next_status = order.next_status
 
-        # Updates only while the order still has the status the board showed, so a
-        # second click on a stale board cannot move the order on by an extra step.
-        updated = next_status is not None and Order.objects.filter(
-            pk=order.pk,
-            status=request.POST.get('status'),
-        ).update(status=next_status)
-
-        if updated:
-            messages.success(request, f'Order #{order.pk} is now {next_status.label}.')
+        if order.advance(request.POST.get('status')):
+            messages.success(request, f'Order #{order.pk} is now {order.get_status_display()}.')
         else:
             messages.warning(request, f'Order #{order.pk} was already updated. The board shows its current status.')
 

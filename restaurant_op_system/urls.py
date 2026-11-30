@@ -13,6 +13,9 @@ urlpatterns = [
     path('menu/', include('project_apps.menu.urls')),
     path('orders/', include('project_apps.orders.urls')),
     path('reviews/', include('project_apps.reviews.urls')),
+    # Login/logout links of the browsable API; they need the top-level "rest_framework" namespace.
+    path('api/auth/', include('rest_framework.urls')),
+    path('api/', include('project_apps.api.urls')),
 ]
 
 if settings.DEBUG:

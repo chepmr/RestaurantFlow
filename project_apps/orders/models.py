@@ -45,6 +45,24 @@ class Order(models.Model):
 
         return statuses[position + 1] if position + 1 < len(statuses) else None
 
+    def advance(self, shown_status):
+        """
+        Moves the order to its next status and returns True, but only while it
+        still has shown_status, so a second request from a stale screen cannot
+        move it on by an extra step.
+        """
+        next_status = self.next_status
+
+        if next_status is None:
+            return False
+
+        updated = Order.objects.filter(pk=self.pk, status=shown_status).update(status=next_status)
+
+        if updated:
+            self.status = next_status
+
+        return bool(updated)
+
 
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
