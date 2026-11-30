@@ -1,6 +1,8 @@
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
@@ -8,6 +10,7 @@ from django.urls import reverse
 from project_apps.accounts.testing import make_user
 from project_apps.menu.models import Dish
 from project_apps.orders.models import Order, OrderItem
+from project_apps.orders.tasks import notify_order_ready
 from project_apps.reservations.models import Table
 
 UserModel = get_user_model()
@@ -370,9 +373,52 @@ class KitchenBoardTests(OrderTestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, Order.Status.SERVED)
 
+    @patch('project_apps.orders.tasks.notify_order_ready')
+    def test_customer_order_moving_to_ready_queues_an_email(self, task):
+        order = self.make_order((self.salad, 1), status=Order.Status.PREPARING, customer=make_user('ivan'))
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.advance(order, 'preparing')
+
+        task.delay.assert_called_once_with(order.pk)
+
+    @patch('project_apps.orders.tasks.notify_order_ready')
+    def test_other_steps_and_guest_orders_queue_no_email(self, task):
+        customer_order = self.make_order((self.salad, 1), customer=make_user('ivan'))
+        guest_order = self.make_order((self.soup, 1), status=Order.Status.PREPARING)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.advance(customer_order, 'pending')
+            self.advance(guest_order, 'preparing')
+
+        guest_order.refresh_from_db()
+        self.assertEqual(guest_order.status, Order.Status.READY)
+        task.delay.assert_not_called()
+
     def test_advance_accepts_only_post(self):
         order = self.make_order((self.salad, 1))
 
         response = self.client.get(reverse('order_advance', args=[order.pk]))
 
         self.assertEqual(response.status_code, 405)
+
+
+class OrderReadyEmailTests(OrderTestCase):
+    def test_customer_is_told_the_order_is_ready(self):
+        order = self.make_order((self.salad, 1), status=Order.Status.READY, customer=make_user('ivan', first_name='Ivan'))
+
+        notify_order_ready(order.pk)
+
+        self.assertEqual(len(mail.outbox), 1)
+        email = mail.outbox[0]
+        self.assertEqual(email.to, ['ivan@example.com'])
+        self.assertEqual(email.subject, f'Your order #{order.pk} is ready')
+        self.assertIn('Hello Ivan', email.body)
+        self.assertIn('Table 1', email.body)
+
+    def test_no_email_once_the_order_has_been_served(self):
+        order = self.make_order((self.salad, 1), status=Order.Status.SERVED, customer=make_user('ivan'))
+
+        notify_order_ready(order.pk)
+
+        self.assertEqual(mail.outbox, [])

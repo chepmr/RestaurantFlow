@@ -3,8 +3,10 @@ from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMix
 from django.urls import reverse_lazy
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, DeleteView
 from project_apps.accounts.mixins import OwnerOrPermissionMixin
+from project_apps.common.background import enqueue_on_commit
 from project_apps.reservations.forms import TableForm, ReservationForm, ReservationUpdateForm
 from project_apps.reservations.models import Table, Reservation
+from project_apps.reservations.tasks import send_reservation_confirmation
 from django.contrib import messages
 from django.shortcuts import redirect
 
@@ -121,7 +123,12 @@ class ReservationCreateView(LoginRequiredMixin, CreateView):
         if not self.books_for_guest():
             form.instance.customer = self.request.user
 
-        return super().form_valid(form)
+        response = super().form_valid(form)
+
+        if self.object.customer:
+            enqueue_on_commit(send_reservation_confirmation, self.object.pk)
+
+        return response
 
 
 class ReservationUpdateView(OwnerOrPermissionMixin, UpdateView):

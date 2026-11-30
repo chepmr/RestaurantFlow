@@ -206,6 +206,23 @@ MAILERS = {
     },
 }
 
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='RestaurantFlow <noreply@localhost>')
+
+
+# Background tasks (Celery with Redis as the broker)
+# https://docs.celeryq.dev/en/stable/django/first-steps-with-django.html
+
+CELERY_BROKER_URL = env('REDIS_URL', default='redis://localhost:6379/0')
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TIMEZONE = TIME_ZONE
+
+CELERY_BEAT_SCHEDULE = {
+    'complete-past-reservations': {
+        'task': 'project_apps.reservations.tasks.complete_past_reservations',
+        'schedule': 15 * 60,  # seconds
+    },
+}
+
 
 # Security
 # https://docs.djangoproject.com/en/6.1/ref/settings/#security

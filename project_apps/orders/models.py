@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from project_apps.common.background import enqueue_on_commit
+
 
 class Order(models.Model):
     # Declared in the order the kitchen moves an order through them.
@@ -60,6 +62,12 @@ class Order(models.Model):
 
         if updated:
             self.status = next_status
+
+            if next_status == Order.Status.READY and self.customer_id:
+                # Imported here because the tasks module imports this one.
+                from project_apps.orders.tasks import notify_order_ready
+
+                enqueue_on_commit(notify_order_ready, self.pk)
 
         return bool(updated)
 

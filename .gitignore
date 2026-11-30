@@ -44,6 +44,9 @@ Thumbs.db
 *.sqlite3
 *.sqlite3-*
 
+# Celery beat's local schedule state
+celerybeat-schedule*
+
 # Collected static files and user uploads
 staticfiles/
 media/

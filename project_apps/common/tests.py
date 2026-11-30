@@ -1,10 +1,13 @@
 from decimal import Decimal
+from unittest.mock import Mock
 
 from django.template import Context, Template
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import path, reverse
+from kombu.exceptions import OperationalError
 
 from project_apps.accounts.testing import make_user
+from project_apps.common.background import enqueue_on_commit
 from project_apps.common.templatetags.restaurant_tags import euro, stars
 from project_apps.orders.models import Order
 from project_apps.reservations.models import Reservation
@@ -76,3 +79,17 @@ class ErrorPageTests(TestCase):
 
         self.assertEqual(response.status_code, 500)
         self.assertTemplateUsed(response, '500.html')
+
+
+class EnqueueOnCommitTests(TestCase):
+    def test_broker_failure_is_logged_and_does_not_break_the_request(self):
+        task = Mock()
+        task.name = 'demo.task'
+        task.delay.side_effect = OperationalError('Error 10061 connecting to localhost:6379.')
+
+        with self.assertLogs('project_apps.common.background', 'ERROR') as logs:
+            with self.captureOnCommitCallbacks(execute=True):
+                enqueue_on_commit(task, 7)
+
+        task.delay.assert_called_once_with(7)
+        self.assertIn('Could not queue demo.task(7,)', logs.output[0])
