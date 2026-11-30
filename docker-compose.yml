@@ -1,0 +1,89 @@
+# Runs RestaurantFlow with its background workers behind Caddy (HTTPS).
+# Settings come from .env (see .env.example). Start with:
+#   docker compose up -d --build
+# For a local PostgreSQL instead of an external database (e.g. Amazon RDS):
+#   docker compose --profile local-db up -d --build
+
+x-app: &app
+  build: .
+  image: restaurantflow
+  env_file: .env
+  environment:
+    # Inside Compose, Redis is reached by its service name.
+    REDIS_URL: redis://redis:6379/0
+  restart: unless-stopped
+  depends_on: &app-depends-on
+    redis:
+      condition: service_healthy
+    db:
+      condition: service_healthy
+      # Only started with the local-db profile.
+      required: false
+
+services:
+  migrate:
+    <<: *app
+    command: python manage.py migrate --noinput
+    restart: "no"
+
+  web:
+    <<: *app
+    depends_on:
+      <<: *app-depends-on
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      # Uploads when no S3 bucket is configured.
+      - media:/app/media
+
+  worker:
+    <<: *app
+    command: celery -A restaurant_op_system worker --loglevel info --concurrency 2
+
+  beat:
+    <<: *app
+    command: celery -A restaurant_op_system beat --loglevel info --schedule /tmp/celerybeat-schedule
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  db:
+    image: postgres:17-alpine
+    profiles: [local-db]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: restaurantflow
+      POSTGRES_USER: restaurantflow
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-restaurantflow}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "restaurantflow"]
+      interval: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  media:
+  postgres:
+  caddy_data:
+  caddy_config:

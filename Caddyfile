@@ -1,0 +1,7 @@
+# SITE_ADDRESS is the public host name, e.g. 3-120-45-67.sslip.io; Caddy then
+# gets and renews a Let's Encrypt certificate for it. ":80" serves plain HTTP
+# (local testing only).
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy web:8000
+}

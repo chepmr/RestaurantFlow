@@ -173,9 +173,16 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# Uploads go to Amazon S3 when a bucket is configured, otherwise to MEDIA_ROOT.
+AWS_STORAGE_BUCKET_NAME = env('AWS_STORAGE_BUCKET_NAME', default='')
+
 STORAGES = {
     'default': {
-        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        'BACKEND': (
+            'storages.backends.s3.S3Storage'
+            if AWS_STORAGE_BUCKET_NAME
+            else 'django.core.files.storage.FileSystemStorage'
+        ),
     },
     'staticfiles': {
         # Hashed, compressed file names in production; plain storage while
@@ -188,23 +195,43 @@ STORAGES = {
     },
 }
 
+if AWS_STORAGE_BUCKET_NAME:
+    # https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html
+    # boto3 finds the credentials itself: the EC2 instance role in production,
+    # or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in the environment.
+    AWS_S3_REGION_NAME = env('AWS_S3_REGION_NAME')
+    # The bucket stays private; pages link to uploads with signed URLs that expire.
+    AWS_QUERYSTRING_AUTH = True
+    AWS_S3_FILE_OVERWRITE = False
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+smtp_backend = 'django.core.mail.backends.smtp.EmailBackend'
+
+# Console output while developing, SMTP in production.
+email_backend = env(
+    'EMAIL_BACKEND',
+    default='django.core.mail.backends.console.EmailBackend' if DEBUG else smtp_backend,
+)
+
 MAILERS = {
     'default': {
-        # Console output while developing, SMTP in production.
-        'BACKEND': env(
-            'EMAIL_BACKEND',
-            default=(
-                'django.core.mail.backends.console.EmailBackend'
-                if DEBUG
-                else 'django.core.mail.backends.smtp.EmailBackend'
-            ),
-        ),
+        'BACKEND': email_backend,
     },
 }
+
+if email_backend == smtp_backend:
+    MAILERS['default']['OPTIONS'] = {
+        'host': env('EMAIL_HOST', default='localhost'),
+        'port': env.int('EMAIL_PORT', default=587),
+        'username': env('EMAIL_HOST_USER', default=''),
+        'password': env('EMAIL_HOST_PASSWORD', default=''),
+        'use_tls': env.bool('EMAIL_USE_TLS', default=True),
+        # Seconds; a stuck SMTP server must not block a Celery worker for long.
+        'timeout': 10,
+    }
 
 DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='RestaurantFlow <noreply@localhost>')
 
