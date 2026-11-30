@@ -27,6 +27,12 @@ class DishAllergenTests(TestCase):
         dish = Dish.objects.get(name='Banitsa')
         self.assertQuerySetEqual(dish.allergens.all(), [self.gluten, self.milk])
 
+    def test_allergen_checkboxes_are_grouped_under_a_legend(self):
+        response = self.client.get(reverse('dish_create'))
+
+        self.assertContains(response, '<legend class="form-label fw-semibold fs-6">')
+        self.assertNotContains(response, 'for=""')
+
     def test_dish_detail_lists_only_its_allergens(self):
         dish = Dish.objects.create(name='Tarator', category='starter', price=Decimal('3.80'))
         dish.allergens.add(self.milk)
@@ -64,3 +70,17 @@ class DishAccessTests(TestCase):
         self.assertEqual(create.status_code, 403)
         self.assertEqual(delete.status_code, 403)
         self.assertTrue(Dish.objects.filter(pk=self.dish.pk).exists())
+
+
+class DishListPaginationTests(TestCase):
+    def test_page_links_keep_the_category_filter(self):
+        names = ['Banitsa', 'Tarator', 'Shopska', 'Snezhanka', 'Lyutenitsa', 'Kyopolou',
+                 'Sirene', 'Kashkaval', 'Lukanka', 'Pastarma', 'Sudzhuk']
+        for name in names:
+            Dish.objects.create(name=name, category='starter', price=Decimal('4.00'))
+        Dish.objects.create(name='Kavarma', category='main_dish', price=Decimal('12.00'))
+
+        response = self.client.get(reverse('dish_list'), {'category': 'starter'})
+
+        self.assertContains(response, 'href="?category=starter&amp;page=2"')
+        self.assertNotContains(response, 'Kavarma')

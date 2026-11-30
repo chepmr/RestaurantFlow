@@ -1,0 +1,36 @@
+{% comment %}
+    Page links for a paginated ListView. querystring keeps the other URL
+    parameters, such as the menu's category filter, when changing page.
+{% endcomment %}
+{% if is_paginated %}
+    <nav class="mt-4" aria-label="{{ label|default:'Pagination' }}">
+        <ul class="pagination justify-content-center">
+
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="{% querystring page=page_obj.previous_page_number %}">
+                        Previous
+                    </a>
+                </li>
+            {% endif %}
+
+            {% for num in paginator.page_range %}
+                <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                    <a class="page-link" href="{% querystring page=num %}"
+                       {% if page_obj.number == num %}aria-current="page"{% endif %}>
+                        {{ num }}
+                    </a>
+                </li>
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{% querystring page=page_obj.next_page_number %}">
+                        Next
+                    </a>
+                </li>
+            {% endif %}
+
+        </ul>
+    </nav>
+{% endif %}

@@ -1,0 +1,78 @@
+from decimal import Decimal
+
+from django.template import Context, Template
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import path, reverse
+
+from project_apps.accounts.testing import make_user
+from project_apps.common.templatetags.restaurant_tags import euro, stars
+from project_apps.orders.models import Order
+from project_apps.reservations.models import Reservation
+
+
+def failing_view(request):
+    raise RuntimeError('Simulated server error')
+
+
+# Used as ROOT_URLCONF by the 500 page test only.
+urlpatterns = [
+    path('failing/', failing_view),
+]
+
+
+class FilterTests(SimpleTestCase):
+    def test_euro_shows_two_decimals_and_the_currency(self):
+        for amount, expected in [(Decimal('7.5'), '7.50 €'), (Decimal('18.80'), '18.80 €'), (0, '0.00 €')]:
+            with self.subTest(amount=amount):
+                self.assertEqual(euro(amount), expected)
+
+    def test_stars_fill_one_star_per_rating_point(self):
+        for rating, expected in [(1, '★☆☆☆☆'), (4, '★★★★☆'), (5, '★★★★★')]:
+            with self.subTest(rating=rating):
+                self.assertEqual(stars(rating), expected)
+
+
+class StatusBadgeTests(SimpleTestCase):
+    def render(self, obj):
+        return Template('{% load restaurant_tags %}{% status_badge obj %}').render(Context({'obj': obj}))
+
+    def test_order_status_badge(self):
+        html = self.render(Order(status=Order.Status.PREPARING))
+
+        self.assertInHTML('<span class="badge bg-info text-dark">Preparing</span>', html)
+
+    def test_reservation_status_badge(self):
+        html = self.render(Reservation(status='cancelled'))
+
+        self.assertInHTML('<span class="badge bg-danger">Cancelled</span>', html)
+
+    def test_finished_statuses_are_grey(self):
+        for obj, label in [(Order(status=Order.Status.SERVED), 'Served'), (Reservation(status='completed'), 'Completed')]:
+            with self.subTest(label):
+                self.assertInHTML(f'<span class="badge bg-secondary">{label}</span>', self.render(obj))
+
+
+class ErrorPageTests(TestCase):
+    def test_unknown_page_uses_the_404_page(self):
+        response = self.client.get('/no-such-page/')
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, '404.html')
+
+    def test_missing_permission_uses_the_403_page(self):
+        self.client.force_login(make_user('ivan'))
+
+        response = self.client.get(reverse('dish_create'))
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTemplateUsed(response, '403.html')
+
+    @override_settings(ROOT_URLCONF=__name__)
+    def test_server_error_uses_the_500_page(self):
+        self.client.raise_request_exception = False
+
+        with self.assertLogs('django.request', 'ERROR'):
+            response = self.client.get('/failing/')
+
+        self.assertEqual(response.status_code, 500)
+        self.assertTemplateUsed(response, '500.html')

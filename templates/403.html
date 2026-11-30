@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+
+{% block title %}403 - Access Denied | RestaurantFlow{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row justify-content-center align-items-center text-center py-5">
+        <div class="col-md-8 col-lg-6">
+
+            <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-body p-5">
+
+                    <h1 class="display-1 fw-bold text-danger mb-3">403</h1>
+
+                    <h2 class="fw-bold mb-3">Access Denied</h2>
+
+                    <p class="text-muted mb-4">
+                        You don't have permission to open this page.
+                        It is available to restaurant staff only.
+                    </p>
+
+                    <div class="d-flex flex-column flex-sm-row justify-content-center gap-3">
+                        <a href="{% url 'home' %}" class="btn btn-dark px-4 py-2">
+                            Back to Home
+                        </a>
+
+                        <a href="{% url 'dish_list' %}" class="btn btn-outline-dark px-4 py-2">
+                            Explore the Menu
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+
+            <p class="text-muted small mt-4">
+                Error 403 - Access to the requested page is not allowed.
+            </p>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

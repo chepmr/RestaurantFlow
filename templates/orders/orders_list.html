@@ -1,5 +1,6 @@
 
 {% extends 'base.html' %}
+{% load restaurant_tags %}
 
 {% block content %}
 <div class="container py-5">
@@ -40,28 +41,12 @@
 
                             <td>
                                 <strong class="text-success">
-                                    {{ order.total_price|floatformat:2 }} €
+                                    {{ order.total_price|euro }}
                                 </strong>
                             </td>
 
                             <td>
-                                {% if order.status == 'pending' %}
-                                    <span class="badge bg-warning text-dark">
-                                        {{ order.get_status_display }}
-                                    </span>
-                                {% elif order.status == 'preparing' %}
-                                    <span class="badge bg-info text-dark">
-                                        {{ order.get_status_display }}
-                                    </span>
-                                {% elif order.status == 'ready' %}
-                                    <span class="badge bg-success">
-                                        {{ order.get_status_display }}
-                                    </span>
-                                {% else %}
-                                    <span class="badge bg-secondary">
-                                        {{ order.get_status_display }}
-                                    </span>
-                                {% endif %}
+                                {% status_badge order %}
                             </td>
 
                             <td>
@@ -101,38 +86,7 @@
             </table>
         </div>
 
-        {% if is_paginated %}
-            <nav aria-label="Order pagination">
-                <ul class="pagination justify-content-center mt-4">
-
-                    {% if page_obj.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link"
-                               href="?page={{ page_obj.previous_page_number }}">
-                                Previous
-                            </a>
-                        </li>
-                    {% endif %}
-
-                    <li class="page-item active">
-                        <span class="page-link">
-                            {{ page_obj.number }} /
-                            {{ page_obj.paginator.num_pages }}
-                        </span>
-                    </li>
-
-                    {% if page_obj.has_next %}
-                        <li class="page-item">
-                            <a class="page-link"
-                               href="?page={{ page_obj.next_page_number }}">
-                                Next
-                            </a>
-                        </li>
-                    {% endif %}
-
-                </ul>
-            </nav>
-        {% endif %}
+        {% include 'partials/pagination.html' with label='Order pagination' %}
 
     {% else %}
         <div class="alert alert-info text-center">

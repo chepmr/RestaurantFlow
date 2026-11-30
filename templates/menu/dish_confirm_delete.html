@@ -1,5 +1,6 @@
 
 {% extends 'base.html' %}
+{% load restaurant_tags %}
 
 {% block title %}Delete Dish | RestaurantFlow{% endblock %}
 
@@ -33,7 +34,7 @@
 
                         <p class="mb-1">
                             <strong>Price:</strong>
-                            {{ dish.price|floatformat:2 }} €
+                            {{ dish.price|euro }}
                         </p>
 
                         <p class="mb-0">

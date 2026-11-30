@@ -145,6 +145,12 @@ class ReservationAccessTests(TestCase):
         initial = response.context['form'].initial
         self.assertEqual((initial['customer_name'], initial['phone_number']), ('Ivan Petrov', '+359888123456'))
 
+    def test_table_checkboxes_are_grouped_under_a_legend(self):
+        response = self.client.get(reverse('reservation_create'))
+
+        self.assertContains(response, '<fieldset class="mb-4">')
+        self.assertNotContains(response, 'for=""')
+
     def test_customer_reservation_is_linked_to_them(self):
         response = self.client.post(reverse('reservation_create'), self.reservation_data())
 

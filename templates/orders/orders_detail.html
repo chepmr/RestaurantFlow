@@ -1,5 +1,6 @@
 
 {% extends 'base.html' %}
+{% load restaurant_tags %}
 
 {% block title %}Order #{{ order.pk }} | RestaurantFlow{% endblock %}
 
@@ -24,23 +25,7 @@
                 <div class="col-md-6">
                     <h5>Status</h5>
 
-                    {% if order.status == 'pending' %}
-                        <span class="badge bg-warning text-dark">
-                            {{ order.get_status_display }}
-                        </span>
-                    {% elif order.status == 'preparing' %}
-                        <span class="badge bg-info text-dark">
-                            {{ order.get_status_display }}
-                        </span>
-                    {% elif order.status == 'ready' %}
-                        <span class="badge bg-success">
-                            {{ order.get_status_display }}
-                        </span>
-                    {% else %}
-                        <span class="badge bg-secondary">
-                            {{ order.get_status_display }}
-                        </span>
-                    {% endif %}
+                    {% status_badge order %}
                 </div>
             </div>
 
@@ -53,11 +38,11 @@
                             {{ item.quantity }} × {{ item.dish.name }}
                             ({{ item.dish.get_category_display }})
                             <span class="text-muted small">
-                                at {{ item.unit_price|floatformat:2 }} €
+                                at {{ item.unit_price|euro }}
                             </span>
                         </span>
                         <strong>
-                            {{ item.line_total|floatformat:2 }} €
+                            {{ item.line_total|euro }}
                         </strong>
                     </li>
                 {% empty %}
@@ -71,7 +56,7 @@
                         bg-light border rounded p-3 mb-4">
                 <h5 class="mb-0">Total Price:</h5>
                 <h4 class="mb-0 text-success">
-                    {{ order.total_price|floatformat:2 }} €
+                    {{ order.total_price|euro }}
                 </h4>
             </div>
 

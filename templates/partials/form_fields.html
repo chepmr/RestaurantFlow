@@ -13,7 +13,16 @@
 {% for field in form.visible_fields %}
     <div class="mb-4">
 
-        {% if field.field.widget.input_type == 'checkbox' %}
+        {% if field.use_fieldset %}
+            {# Checkbox and radio groups have no single input for a label to point at. #}
+            <fieldset>
+                <legend class="form-label fw-semibold fs-6">
+                    {{ field.label }}
+                </legend>
+
+                {{ field }}
+            </fieldset>
+        {% elif field.field.widget.input_type == 'checkbox' %}
             <div class="form-check">
                 {{ field }}
                 <label for="{{ field.id_for_label }}" class="form-check-label">

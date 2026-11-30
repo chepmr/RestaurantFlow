@@ -1,5 +1,6 @@
 
 {% extends 'base.html' %}
+{% load restaurant_tags %}
 
 {% block title %}Reservation Details | RestaurantFlow{% endblock %}
 
@@ -23,13 +24,7 @@
                 <div class="d-flex justify-content-between align-items-center">
                     <h4 class="mb-0">Reservation Information</h4>
 
-                    {% if reservation.status == 'confirmed' %}
-                        <span class="badge bg-success">Confirmed</span>
-                    {% elif reservation.status == 'cancelled' %}
-                        <span class="badge bg-danger">Cancelled</span>
-                    {% else %}
-                        <span class="badge bg-secondary">Completed</span>
-                    {% endif %}
+                    {% status_badge reservation %}
                 </div>
             </div>
 

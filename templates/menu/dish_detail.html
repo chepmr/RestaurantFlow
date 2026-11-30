@@ -1,5 +1,6 @@
 
 {% extends 'base.html' %}
+{% load restaurant_tags %}
 
 {% block title %}{{ dish.name }} | RestaurantFlow{% endblock %}
 
@@ -62,7 +63,7 @@
                         <h5 class="mb-0">Price</h5>
 
                         <h3 class="text-success fw-bold mb-0">
-                            {{ dish.price|floatformat:2 }} €
+                            {{ dish.price|euro }}
                         </h3>
                     </div>
 
@@ -127,7 +128,8 @@
                         <div class="border-top py-3">
                             <div class="d-flex justify-content-between align-items-start gap-3">
                                 <div>
-                                    <span class="badge bg-success me-2">{{ review.rating }} / 5</span>
+                                    <span class="text-warning me-2" title="{{ review.rating }} out of 5"
+                                          aria-label="{{ review.rating }} out of 5">{{ review.rating|stars }}</span>
                                     <strong>{{ review.author.display_name }}</strong>
                                     <span class="text-muted small ms-2">
                                         {{ review.created_at|date:"d M Y" }}
