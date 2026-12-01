@@ -2,9 +2,9 @@
 
 RestaurantFlow is a web application for running a restaurant: guests browse the menu and book tables, customers order food and review dishes, and staff manage tables, reservations and the kitchen's order flow. It also offers a REST API and sends email notifications in the background.
 
-It started as my SoftUni **Django Basics** exam project (October 2026) and was extended for the **Django Advanced** regular exam (December 2026).
+It is my project for the SoftUni **Django Advanced** course (October 2026), built for the regular exam in December 2026.
 
-**Live site:** _not deployed yet_
+**Live site:** https://51-21-138-220.sslip.io
 
 ## Demo accounts
 
@@ -238,4 +238,4 @@ The production setup runs the Docker Compose stack on an Amazon EC2 server:
 
 ## Author
 
-**Atanas Naydenov**: SoftUni Django Basics (October 2026) and Django Advanced (December 2026) regular exams.
+**Atanas Naydenov**: SoftUni Django Advanced (October 2026) regular exam.
