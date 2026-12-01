@@ -200,6 +200,9 @@ if AWS_STORAGE_BUCKET_NAME:
     # boto3 finds the credentials itself: the EC2 instance role in production,
     # or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in the environment.
     AWS_S3_REGION_NAME = env('AWS_S3_REGION_NAME')
+    # Without this, signed URLs point at the global s3.amazonaws.com host,
+    # which rejects them for buckets outside us-east-1.
+    AWS_S3_ADDRESSING_STYLE = 'virtual'
     # The bucket stays private; pages link to uploads with signed URLs that expire.
     AWS_QUERYSTRING_AUTH = True
     AWS_S3_FILE_OVERWRITE = False
