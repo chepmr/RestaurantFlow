@@ -62,14 +62,17 @@ class Order(models.Model):
 
         if updated:
             self.status = next_status
-
-            if next_status == Order.Status.READY and self.customer_id:
-                # Imported here because the tasks module imports this one.
-                from project_apps.orders.tasks import notify_order_ready
-
-                enqueue_on_commit(notify_order_ready, self.pk)
+            self.queue_ready_email()
 
         return bool(updated)
+
+    def queue_ready_email(self):
+        """Queues the "order ready" email when a customer's order is Ready."""
+        if self.status == Order.Status.READY and self.customer_id:
+            # Imported here because the tasks module imports this one.
+            from project_apps.orders.tasks import notify_order_ready
+
+            enqueue_on_commit(notify_order_ready, self.pk)
 
 
 class OrderItem(models.Model):

@@ -201,6 +201,32 @@ class OrderUpdateViewTests(OrderTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(OrderItem.objects.filter(pk=item.pk).exists())
 
+    @patch('project_apps.orders.tasks.notify_order_ready')
+    def test_marking_a_customer_order_ready_queues_an_email(self, task):
+        order = self.make_order((self.salad, 1), status=Order.Status.PREPARING, customer=make_user('ivan'))
+        data = self.update_data(order, [{'id': order.items.get().pk, 'dish': self.salad.pk, 'quantity': 1}])
+        data['status'] = Order.Status.READY
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('order_update', args=[order.pk]), data)
+
+        self.assertRedirects(response, reverse('orders_list'))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        task.delay.assert_called_once_with(order.pk)
+
+    @patch('project_apps.orders.tasks.notify_order_ready')
+    def test_editing_a_ready_order_does_not_queue_another_email(self, task):
+        order = self.make_order((self.salad, 1), status=Order.Status.READY, customer=make_user('ivan'))
+        data = self.update_data(order, [{'id': order.items.get().pk, 'dish': self.salad.pk, 'quantity': 2}])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('order_update', args=[order.pk]), data)
+
+        self.assertRedirects(response, reverse('orders_list'))
+        self.assertEqual(order.items.get().quantity, 2)
+        task.delay.assert_not_called()
+
 
 class OrderPagesTests(OrderTestCase):
     def test_detail_and_list_show_line_totals_and_order_total(self):
@@ -330,6 +356,24 @@ class OrderAdminTests(OrderTestCase):
 
         self.assertRedirects(response, reverse('admin:orders_order_changelist'))
         self.assertEqual(Order.objects.get().total_price, Decimal('15.00'))
+
+    @patch('project_apps.orders.tasks.notify_order_ready')
+    def test_admin_marking_a_customer_order_ready_queues_an_email(self, task):
+        admin = UserModel.objects.create_superuser('boss', 'boss@example.com', 'Tasty-Table-2026')
+        self.client.force_login(admin)
+        order = self.make_order((self.salad, 1), status=Order.Status.PREPARING, customer=make_user('ivan'))
+        item = order.items.get()
+        data = order_data(self.table, [
+            {'id': item.pk, 'order': order.pk, 'dish': self.salad.pk, 'quantity': 1},
+        ], initial_forms=1, status=Order.Status.READY)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('admin:orders_order_change', args=[order.pk]), data)
+
+        self.assertRedirects(response, reverse('admin:orders_order_changelist'))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.READY)
+        task.delay.assert_called_once_with(order.pk)
 
 
 class KitchenBoardTests(OrderTestCase):

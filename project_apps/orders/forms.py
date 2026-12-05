@@ -82,6 +82,15 @@ class OrderUpdateForm(OrderForm):
 
         self.fields['table'].disabled = True
 
+    def save(self, commit=True):
+        order = super().save(commit)
+
+        # Used by the edit page and the admin; the kitchen board queues it in Order.advance().
+        if 'status' in self.changed_data:
+            order.queue_ready_email()
+
+        return order
+
 
 class DishSelect(forms.Select):
     # Each option carries the dish price for the live total in the order form.

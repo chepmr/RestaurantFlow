@@ -163,11 +163,6 @@ class ReservationForm(forms.ModelForm):
         if status != 'confirmed':
             return cleaned_data
 
-        existing_table_ids = set()
-
-        if self.instance.pk:
-            existing_table_ids = set( self.instance.tables.values_list('pk', flat=True))
-
         if date and time:
             start = datetime.combine(date, time)
             end = start + timedelta(hours=2)
@@ -176,17 +171,11 @@ class ReservationForm(forms.ModelForm):
             if start <= now:
                 self.add_error('date','Reservation cannot be in the past.')
 
-        if tables:
-            for table in tables:
-                if not table.in_service and table.pk not in existing_table_ids:
-                    self.add_error('tables','One or more tables are out of service.' )
-                    break
+        if tables and guests_count:
+            total_capacity = sum( table.capacity for table in tables)
 
-            if guests_count:
-                total_capacity = sum( table.capacity for table in tables)
-
-                if total_capacity < guests_count:
-                    self.add_error('tables','Not enough capacity for all guests.')
+            if total_capacity < guests_count:
+                self.add_error('tables','Not enough capacity for all guests.')
 
         if date and time and tables:
             reservations = Reservation.objects.filter(

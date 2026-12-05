@@ -1,5 +1,5 @@
 from django.apps import AppConfig
 
 
-class TablesConfig(AppConfig):
+class MenuConfig(AppConfig):
     name = 'project_apps.menu'

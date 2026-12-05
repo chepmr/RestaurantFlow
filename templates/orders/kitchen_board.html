@@ -7,7 +7,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="fw-bold mb-2">Kitchen Board</h1>
-            <p class="text-muted mb-0">Orders in progress, oldest first.</p>
+            <p class="text-muted mb-0">Orders in progress, oldest first. Updates every 30 seconds.</p>
         </div>
 
         <a href="{% url 'kitchen_board' %}" class="btn btn-outline-secondary">
@@ -78,4 +78,9 @@
         {% endfor %}
     </div>
 </div>
+
+<script>
+    // Shows new orders and changes made on other screens without a manual refresh.
+    setTimeout(() => window.location.reload(), 30000);
+</script>
 {% endblock %}
