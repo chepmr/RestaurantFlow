@@ -4,7 +4,7 @@ RestaurantFlow is a web application for running a restaurant: guests browse the 
 
 It is my project for the SoftUni **Django Advanced** course (October 2026), built for the regular exam in December 2026.
 
-**Live site:** https://51-21-138-220.sslip.io
+> **Note:** During the exam evaluation the site ran live on AWS. That hosting has been shut down, so there is no public demo now. To try the project, follow [Running locally](#running-locally) or [Running with Docker Compose](#running-with-docker-compose).
 
 ## Demo accounts
 
@@ -25,7 +25,7 @@ You can also register a new customer account at `/accounts/register/`.
 | Backend | Python 3.14, Django 6.1, Django REST Framework 3.18 |
 | Background tasks | Celery 5.7 with Redis 7 as the message broker, Celery beat for scheduled tasks |
 | Database | PostgreSQL 17 (SQLite for quick local development) |
-| Files and email | Amazon S3 via django-storages for uploads, SMTP for email |
+| Files and email | Amazon S3 via django-storages for uploads (optional; a local `media` folder otherwise), SMTP for email |
 | Frontend | Django templates, Bootstrap 5, a little JavaScript |
 | Serving | gunicorn, WhiteNoise for static files, Caddy for HTTPS |
 | Tooling | Docker and Docker Compose, coverage.py, pyflakes |
@@ -229,12 +229,14 @@ python -m coverage report
 
 ## Deployment
 
-The production setup runs the Docker Compose stack on an Amazon EC2 server:
+The project is not hosted at the moment. For the exam it ran as the Docker Compose stack on an Amazon EC2 server:
 
-- **Amazon RDS** (PostgreSQL) holds the database.
-- **Amazon S3** stores uploaded avatars in a private bucket; pages use signed links that expire. The server's IAM role grants access, so no AWS keys are stored on it.
-- **Caddy** serves the site over HTTPS with a free Let's Encrypt certificate for the server's `sslip.io` host name.
-- **SMTP** (Brevo) delivers the emails sent by the Celery worker.
+- **Amazon RDS** (PostgreSQL) held the database.
+- **Amazon S3** stored uploaded avatars in a private bucket; pages used signed links that expire. The server's IAM role granted access, so no AWS keys were stored on it.
+- **Caddy** served the site over HTTPS with a free Let's Encrypt certificate for the server's `sslip.io` host name.
+- **SMTP** (Brevo) delivered the emails sent by the Celery worker.
+
+The code still supports this setup: fill in the variables from [Configuration](#configuration) and follow the Docker Compose steps above to host it again.
 
 ## Author
 
